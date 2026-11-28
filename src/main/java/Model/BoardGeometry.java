@@ -292,8 +292,14 @@ public final class BoardGeometry {
         PlayerColor color = owner.getColor();
         return switch (piece.getLocation()) {
             case CASTLE -> geometry.getCastleSlots(color).get(piece.getIndex());
-            case TRACK -> geometry.getTrack().get(piece.getTrackIndex());
-            case HOME -> geometry.getHomeLane(color).get(piece.getHomeIndex());
+            case TRACK, HOME -> geometry.routeCell(color, piece.getProgress());
         };
+    }
+
+    GridPoint routeCell(PlayerColor color, int progress) {
+        int homeEntry = getHomeEntryProgress(color);
+        return progress < homeEntry
+                ? track.get(getTrackIndex(color, progress))
+                : getHomeLane(color).get(progress - homeEntry);
     }
 }

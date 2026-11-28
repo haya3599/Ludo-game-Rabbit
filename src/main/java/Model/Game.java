@@ -1,7 +1,11 @@
 package Model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Game state and turn order. Players act in the order they were added.
@@ -109,7 +113,7 @@ public final class Game {
         }
 
         boolean zeroSteps = lastDiceRoll.movementSteps() == 0;
-        if (legalPieces(lastDiceRoll).isEmpty()) {
+        if (legalMoves(lastDiceRoll).isEmpty()) {
             if (zeroSteps && regularValue == 6) {
                 return RollOutcome.noMove(lastDiceRoll, "Zero steps. Roll again for the Regular six.");
             }
@@ -131,11 +135,12 @@ public final class Game {
         if (piece == null || piece.getOwner() != getCurrentPlayer()) {
             return ActionResult.NOT_YOUR_PIECE;
         }
-        if (!MovementRules.isLegal(piece, lastDiceRoll)) {
+        MovementRules.Move move = legalMoves(lastDiceRoll).get(piece);
+        if (move == null) {
             return ActionResult.ILLEGAL_MOVE;
         }
 
-        MovementRules.apply(piece, lastDiceRoll);
+        piece.placeAtProgress(move.destination());
         captureOpponent(piece);
         movePending = false;
 
@@ -174,17 +179,36 @@ public final class Game {
         if (!movePending) {
             return List.of();
         }
-        return legalPieces(lastDiceRoll);
+        return List.copyOf(legalMoves(lastDiceRoll).keySet());
     }
 
-    private List<Piece> legalPieces(DiceRoll roll) {
-        List<Piece> legal = new ArrayList<>();
+    private Map<Piece, MovementRules.Move> legalMoves(DiceRoll roll) {
+        Set<GridPoint> blocks = opponentBlocks();
+        Map<Piece, MovementRules.Move> full = new LinkedHashMap<>();
+        Map<Piece, MovementRules.Move> partial = new LinkedHashMap<>();
         for (Piece piece : getCurrentPlayer().getPieces()) {
-            if (MovementRules.isLegal(piece, roll)) {
-                legal.add(piece);
+            MovementRules.Move move = MovementRules.evaluate(
+                    piece, roll.regularValue(), roll.movementSteps(), blocks);
+            if (move != null) {
+                (move.full() ? full : partial).put(piece, move);
             }
         }
-        return List.copyOf(legal);
+        return full.isEmpty() ? partial : full;
+    }
+
+    private Set<GridPoint> opponentBlocks() {
+        Set<GridPoint> blocks = new HashSet<>();
+        for (Player player : players) {
+            if (player == getCurrentPlayer()) continue;
+            Set<GridPoint> occupied = new HashSet<>();
+            for (Piece piece : player.getPieces()) {
+                GridPoint square = BoardGeometry.cellFor(piece);
+                if (!occupied.add(square)) {
+                    blocks.add(square);
+                }
+            }
+        }
+        return blocks;
     }
 
     private RollOutcome passTurn(String reason) {

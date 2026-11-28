@@ -86,7 +86,8 @@ class HomeScreensTest {
                     "only one player is still unfinished", "that player ranks last")) {
                 assertTrue(text.contains(required), () -> "The guide is missing \"" + required + "\"");
             }
-            assertTrue(text.contains("Planned. A Double Block"));
+            assertTrue(text.contains("A Double Block forms when at least two pieces"));
+            assertTrue(text.contains("If none of your pieces can make a full move"));
             assertTrue(text.contains("Planned. Question squares (?)"));
             assertTrue(text.contains("Planned. Surprise squares"));
         });
