@@ -188,16 +188,24 @@ class GameFlowTest {
 
     @Test
     void friendlyPiecesAndMultipleOpponentsAreNotCaptured() {
-        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(1));
+        Game game = Game.start(new GameConfig(List.of(
+                new GameConfig.Slot("Noa", PlayerColor.RED),
+                new GameConfig.Slot("Sam", PlayerColor.BLUE),
+                new GameConfig.Slot("Lee", PlayerColor.YELLOW))), Dice.scripted(1));
         Piece attacker = game.getPlayers().get(0).getPieces().get(0);
         Piece friend = game.getPlayers().get(0).getPieces().get(1);
         attacker.placeAtProgress(2);
         friend.placeAtProgress(3);
-        for (Piece opponent : game.getPlayers().get(1).getPieces()) opponent.placeAtProgress(16);
+        Piece blue = game.getPlayers().get(1).getPieces().get(0);
+        Piece yellow = game.getPlayers().get(2).getPieces().get(0);
+        blue.placeAtProgress(16);
+        yellow.placeAtProgress(29);
         game.roll();
         assertEquals(ActionResult.OK, game.move(attacker));
         assertEquals(3, friend.getProgress());
-        for (Piece opponent : game.getPlayers().get(1).getPieces()) assertEquals(16, opponent.getProgress());
+        assertEquals(3, attacker.getProgress());
+        assertEquals(16, blue.getProgress());
+        assertEquals(29, yellow.getProgress());
     }
 
     @Test

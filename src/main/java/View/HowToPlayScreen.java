@@ -59,8 +59,11 @@ public final class HowToPlayScreen extends JPanel {
               <p>Landing on an unprotected track square occupied by exactly one opponent piece
               sends it back to its castle. Stars protect pieces from capture on all boards. In Medium and Hard,
               # start squares and surprise squares also protect pieces.</p>
-              <p><b class="status">Planned.</b> A Double Block forms when two pieces of the same player share a square.
-              Opponents cannot land on or pass through it. A player can break their own block by moving one of its pieces.</p>
+              <p>A Double Block forms when at least two pieces of the same player share any square.
+              Opponents cannot land on or pass through it in either direction.
+              If none of your pieces can make a full move, you may move an eligible piece to the square
+              immediately before a block, provided it moves at least one step.
+              Moving one piece out of a pair breaks the block.</p>
 
               <h2>Difficulty Levels</h2>
               <p><b>Easy</b> is available now and uses the Regular Dice (1–6).</p>
