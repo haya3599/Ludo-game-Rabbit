@@ -5,6 +5,8 @@ import View.BoardPanel;
 import View.DiceFacePanel;
 import View.GameScreen;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -14,6 +16,8 @@ import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -49,7 +53,7 @@ class GameDiceScreenTest {
                 JLabel boost = label(screen, "Boost: 3");
                 assertEquals("Regular Dice: 4", regular.getLabelFor().getAccessibleContext().getAccessibleName());
                 assertEquals("Boost: 3", boost.getLabelFor().getAccessibleContext().getAccessibleName());
-                JLabel result = label(screen, "4 × (3 − 1) = 8 steps");
+                JLabel result = label(screen, "Shared: 4 × (3 − 1) = 8  |  Home: 4");
                 JLabel elapsed = label(screen, "Elapsed Time");
                 JLabel player = label(screen, "Noa");
                 JLabel turn = label(screen, "Turn 1");
@@ -103,7 +107,7 @@ class GameDiceScreenTest {
                 roll.doClick(0);
                 assertTrue(label(screen[0], "Regular Dice: 5").isVisible());
                 assertTrue(label(screen[0], "Boost: 1").isVisible());
-                assertTrue(label(screen[0], "5 × (1 − 1) = 0 steps").isVisible());
+                assertTrue(label(screen[0], "Shared: 5 × (1 − 1) = 0  |  Home: 5").isVisible());
                 assertTrue(label(screen[0], "Noa").isVisible());
                 assertFalse(roll.isEnabled());
             });
@@ -121,6 +125,81 @@ class GameDiceScreenTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"MEDIUM,1", "MEDIUM,3", "HARD,1", "HARD,3"})
+    void differentTrackDistancesDriveHighlightsAndHandoff(Difficulty difficulty, int multiplier)
+            throws Exception {
+        Game game = start(difficulty, 2, Dice.scripted(multiplier));
+        List<Piece> pieces = game.getCurrentPlayer().getPieces();
+        Piece shared = pieces.get(0);
+        Piece home = pieces.get(1);
+        shared.placeAtProgress(2);
+        home.placeAtProgress(home.maxProgress() - 2);
+        CountDownLatch nextTurn = new CountDownLatch(1);
+        GameScreen[] screen = new GameScreen[1];
+        String resultText = "Shared: 2 × (%d − 1) = %d  |  Home: 2"
+                .formatted(multiplier, 2 * (multiplier - 1));
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                screen[0] = new GameScreen(game.getPlayers(), game.getBoardGeometry());
+                new GameplayController(game, screen[0]);
+                label(screen[0], "Turn 1").addPropertyChangeListener("text", event -> {
+                    if ("Turn 2".equals(event.getNewValue())) nextTurn.countDown();
+                });
+                BoardPanel board = components(screen[0], BoardPanel.class).findFirst().orElseThrow();
+                JButton roll = rollButton(screen[0]);
+                roll.doClick(0);
+                assertTrue(label(screen[0], resultText).isVisible());
+                assertTrue(label(screen[0], "Regular Dice: 2").isVisible());
+                assertTrue(label(screen[0], difficulty.getMultiplierDieName() + ": " + multiplier).isVisible());
+                assertFalse(roll.isEnabled());
+                assertEquals(multiplier == 1 ? List.of(home) : List.of(shared, home), highlights(board));
+
+                clickPiece(board, game.getBoardGeometry(), home);
+                assertTrue(home.isFinished());
+                assertEquals(2, shared.getProgress());
+                assertEquals(2, game.getTurnNumber());
+                assertEquals(List.of(), highlights(board));
+                assertTrue(label(screen[0], "Noa").isVisible());
+                assertTrue(label(screen[0], resultText).isVisible());
+                assertFalse(roll.isEnabled());
+            });
+
+            assertTrue(nextTurn.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(label(screen[0], "Sam").isVisible());
+                assertTrue(label(screen[0], "Regular Dice").isVisible());
+                assertTrue(label(screen[0], difficulty.getMultiplierDieName()).isVisible());
+                assertFalse(components(screen[0], JLabel.class).anyMatch(label -> resultText.equals(label.getText())));
+                assertTrue(rollButton(screen[0]).isEnabled());
+            });
+        } finally {
+            if (screen[0] != null) SwingUtilities.invokeAndWait(() -> screen[0].setVisible(false));
+        }
+    }
+
+    private static List<?> highlights(BoardPanel board) {
+        try {
+            Field field = BoardPanel.class.getDeclaredField("highlights");
+            field.setAccessible(true);
+            return (List<?>) field.get(board);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
+    }
+
+    private static void clickPiece(BoardPanel board, BoardGeometry geometry, Piece piece) {
+        int cellSize = 40;
+        int padding = 12;
+        int size = geometry.getGridSize() * cellSize + padding * 2;
+        board.setSize(size, size);
+        GridPoint square = BoardGeometry.cellFor(piece);
+        int x = padding + square.column() * cellSize + cellSize / 2;
+        int y = padding + square.row() * cellSize + cellSize / 2;
+        board.dispatchEvent(new MouseEvent(board, MouseEvent.MOUSE_CLICKED, 0, 0,
+                x, y, 1, false, MouseEvent.BUTTON1));
+    }
+
     private static void assertLayout(GameScreen screen, JLabel regular, JLabel boost, JLabel result,
                                      JLabel elapsed, JLabel player, JLabel turn, JTextArea message,
                                      JButton roll, JButton back, BoardPanel board) {
@@ -130,6 +209,7 @@ class GameDiceScreenTest {
         assertEquals(regularFace.y, boostFace.y);
         assertTrue(regularFace.x + regularFace.width <= boostFace.x);
         assertTrue(regularFace.y + regularFace.height <= bounds(screen, result).y);
+        assertTrue(result.getFontMetrics(result.getFont()).stringWidth(result.getText()) <= result.getWidth());
         assertTrue(bounds(screen, back).y + back.getHeight() <= bounds(screen, board).y);
 
         Rectangle available = new Rectangle(screen.getSize());
