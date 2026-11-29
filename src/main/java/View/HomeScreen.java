@@ -5,9 +5,11 @@ import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.font.TextAttribute;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.util.Map;
 
 /** Royal Ludo home screen: all UI elements are real Swing/Graphics2D components.
  *  Only the central rabbit illustration is loaded from royal_rabbit.png. */
@@ -17,15 +19,15 @@ public final class HomeScreen extends JPanel {
     private static final Color PURPLE = new Color(27,12,49);
     private BufferedImage rabbit;
     private final BufferedImage rabbitLogo = loadImage("rabbit_logo.png");
-    private final RoyalButton play = new RoyalButton("NEW GAME", true);
-    private final RoyalButton history = new RoyalButton("GAME HISTORY", false);
-    private final RoyalButton questions = new RoyalButton("QUESTION MANAGEMENT", false);
-    private final RoyalButton howToPlay = new RoyalButton("How to Play");
+    private final HomeButton play = new HomeButton("NEW GAME", ButtonIcon.CROWN);
+    private final HomeButton history = new HomeButton("GAME HISTORY", ButtonIcon.CLOCK);
+    private final HomeButton questions = new HomeButton("QUESTION MANAGEMENT", ButtonIcon.QUESTION_BOOK);
+    private final HomeButton howToPlay = new HomeButton("How to Play", ButtonIcon.GUIDE_BOOK);
     private final Board board = new Board();
     private final Card[] cards = {
         new Card("01", "EASY", "Start your royal journey", "CLASSIC LUDO  •  LEARN THE RULES", 0),
-        new Card("02", "MEDIUM", "A challenge awaits", "MORE QUESTIONS  •  MORE STRATEGY", 1),
-        new Card("03", "HARD", "For the bravest players", "MASTER THE BOARD  •  COMING SOON", 2)
+        new Card("02", "MEDIUM", "A challenge awaits", "BOOST DICE  •  MORE STRATEGY", 1),
+        new Card("03", "HARD", "For the bravest players", "MASTER THE BOARD  •  ULTRABOOST DICE", 2)
     };
     private final JComponent rabbitArt = new JComponent() {
         @Override protected void paintComponent(Graphics gr) {
@@ -79,16 +81,16 @@ public final class HomeScreen extends JPanel {
         Rectangle a=canvas(); double s=a.width/(double)W;
         c.setBounds(a.x+(int)Math.round(x*s),a.y+(int)Math.round(y*s),
                 (int)Math.round(w*s),(int)Math.round(h*s));
-        if(c instanceof RoyalButton) ((RoyalButton)c).setScale(s);
+        if (c instanceof HomeButton button) button.setScale(s);
         if(c instanceof Card) ((Card)c).setScale(s);
     }
     private void position() {
         place(rabbitArt,433,39,278,375);
         place(board,727,82,337,333);
         place(howToPlay,1003,14,114,44);
-        place(play,78,302,338,48);
-        place(history,78,359,155,40);
-        place(questions,243,359,184,40);
+        place(play,78,280,338,48);
+        place(history,66,340,176,40);
+        place(questions,252,340,176,40);
         place(cards[0],35,445,347,124);
         place(cards[1],398,445,354,124);
         place(cards[2],769,445,348,124);
@@ -150,24 +152,14 @@ public final class HomeScreen extends JPanel {
         brandLine.setColor(new Color(255, 245, 207));
         brandLine.fillOval(272, 42, 4, 4);
         brandLine.dispose();
-        centered(g,"L U D O  A C A D E M Y",878,36,new Font("Georgia",Font.BOLD,19),GOLD);
-        centered(g,"R O Y A L   E D I T I O N",878,54,new Font("SansSerif",Font.BOLD,9),CREAM);
         g.setColor(new Color(235,180,95,115));g.setStroke(new BasicStroke(.8f));g.drawLine(42,65,426,65);
-        g.drawLine(782,64,974,64);
-        // Left copy
-        centered(g,"✦  W E L C O M E  T O  T H E  R O Y A L  E D I T I O N  ✦",255,88,
-                new Font("SansSerif",Font.BOLD,11),GOLD);
-        goldText(g,"LUDO",252,155,73);
-        goldText(g,"ACADEMY",252,200,40);
+        goldText(g,"LUDO",247,161,73);
+        Font subtitle = new Font("Georgia", Font.PLAIN, 18)
+                .deriveFont(Map.of(TextAttribute.TRACKING, .22f));
+        centered(g, "ROYAL EDITION", 247, 195, subtitle, new Color(244, 214, 157));
         drawLaurel(g,94,159,false);drawLaurel(g,400,159,true);
-        // Decorative folded royal banner (not a button).
-        drawRoyalBanner(g, 247, 228);
-        centered(g,"Roll the dice. Answer questions. Conquer the board.",250,272,
-                new Font("Georgia",Font.ITALIC,13),CREAM);
-        centered(g,"Every move brings you closer to victory.",250,288,
-                new Font("Georgia",Font.ITALIC,12),CREAM);
-        centered(g,"FOUR COLORS   |   ROYAL CHALLENGES   |   LEARN & PLAY",250,429,
-                new Font("SansSerif",Font.BOLD,10),GOLD);
+        centered(g, "Roll. Learn. Conquer.", 247, 240,
+                new Font("Georgia", Font.ITALIC, 19), CREAM);
         // Rabbit halo and ornamental stars are behind the PNG image.
         g.setColor(new Color(250,191,84,150));g.setStroke(new BasicStroke(1.6f));
         g.draw(new Arc2D.Double(439,100,270,280,15,300,Arc2D.OPEN));
@@ -179,32 +171,6 @@ public final class HomeScreen extends JPanel {
         g.setColor(new Color(243,178,87,105));g.drawLine(34,437,1117,437);
         g.dispose();
     }
-    private static void drawRoyalBanner(Graphics2D g, int cx, int cy) {
-        Graphics2D z = (Graphics2D) g.create();
-        int x = cx - 144, y = cy - 11, w = 288, h = 23;
-        Path2D left = new Path2D.Double();
-        left.moveTo(x + 18, y + 3); left.lineTo(x - 12, y + 3);
-        left.lineTo(x - 5, y + h / 2.0); left.lineTo(x - 12, y + h - 2);
-        left.lineTo(x + 18, y + h - 2); left.closePath();
-        Path2D right = new Path2D.Double();
-        right.moveTo(x + w - 18, y + 3); right.lineTo(x + w + 12, y + 3);
-        right.lineTo(x + w + 5, y + h / 2.0);
-        right.lineTo(x + w + 12, y + h - 2);
-        right.lineTo(x + w - 18, y + h - 2); right.closePath();
-        z.setPaint(new GradientPaint(0, y, new Color(232,174,87), 0, y+h, new Color(142,80,43)));
-        z.fill(left); z.fill(right);
-        z.setColor(new Color(104,53,43,190));
-        z.fillPolygon(new int[]{x+18,x+27,x+18},new int[]{y+3,y+8,y+h-2},3);
-        z.fillPolygon(new int[]{x+w-18,x+w-27,x+w-18},new int[]{y+3,y+8,y+h-2},3);
-        z.setPaint(new GradientPaint(0,y,new Color(255,238,176),0,y+h,new Color(213,154,75)));
-        z.fill(new Rectangle2D.Double(x+18,y,w-36,h-2));
-        z.setColor(new Color(255,245,200,160)); z.setStroke(new BasicStroke(.8f));
-        z.drawLine(x+21,y+2,x+w-21,y+2);
-        centered(z,"THE ULTIMATE EDUCATIONAL ADVENTURE",cx,cy+4,
-                new Font("SansSerif",Font.BOLD,10),new Color(52,29,44));
-        z.dispose();
-    }
-
     private static void centered(Graphics2D g,String text,int cx,int y,Font f,Color color) {
         g.setFont(f);g.setColor(color);g.drawString(text,cx-g.getFontMetrics().stringWidth(text)/2,y);
     }
@@ -326,39 +292,191 @@ public final class HomeScreen extends JPanel {
         for(int[] p:new int[][]{{-3,-3},{3,3},{0,0}})
             g.fillOval(x+p[0]-dot/2,y+p[1]-dot/2,dot,dot);
     }
-    private static void drawClock(Graphics2D g,int x,int y,int r) {
-        g.setColor(GOLD);g.setStroke(new BasicStroke(1.6f));
-        g.drawOval(x-r,y-r,r*2,r*2);
-        g.drawLine(x,y,x,y-r+3);g.drawLine(x,y,x+4,y+2);
-    }
-    private static void drawGear(Graphics2D g,int x,int y,int r) {
-        Graphics2D z=(Graphics2D)g.create();z.translate(x,y);
-        z.setColor(GOLD);z.setStroke(new BasicStroke(2f));
-        z.drawOval(-r+2,-r+2,2*r-4,2*r-4);
-        for(int i=0;i<8;i++){
-            double a=i*Math.PI/4;
-            z.drawLine((int)((r-1)*Math.cos(a)),(int)((r-1)*Math.sin(a)),
-                    (int)((r+3)*Math.cos(a)),(int)((r+3)*Math.sin(a)));
+    private enum ButtonIcon {
+        CROWN, CLOCK, QUESTION_BOOK, GUIDE_BOOK;
+
+        void paint(Graphics2D source, double x, double y, double size) {
+            Graphics2D g = (Graphics2D) source.create();
+            g.translate(x, y);
+            g.scale(size / 24, size / 24);
+            g.setColor(new Color(227, 194, 133));
+            g.setStroke(new BasicStroke(1.25f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            switch (this) {
+                case CROWN -> paintCrown(g);
+                case CLOCK -> paintClock(g);
+                case QUESTION_BOOK, GUIDE_BOOK -> paintBook(g, this == QUESTION_BOOK);
+            }
+            g.dispose();
         }
-        z.fillOval(-2,-2,4,4);z.dispose();
+
+        private static void paintCrown(Graphics2D g) {
+            Path2D crest = new Path2D.Double();
+            crest.moveTo(3, 7);
+            crest.quadTo(6.5, 9.5, 8, 11);
+            crest.quadTo(10.5, 7.5, 12, 4);
+            crest.quadTo(13.5, 7.5, 16, 11);
+            crest.quadTo(17.5, 9.5, 21, 7);
+            crest.lineTo(18.5, 16);
+            crest.lineTo(5.5, 16);
+            crest.closePath();
+            g.setPaint(new GradientPaint(0, 5, new Color(255, 246, 215),
+                    0, 17, new Color(173, 118, 62)));
+            g.fill(crest);
+            g.setColor(new Color(104, 67, 39));
+            g.draw(crest);
+            g.draw(new RoundRectangle2D.Double(5, 17.5, 14, 2.5, 2, 2));
+            g.drawLine(7, 14, 17, 14);
+            g.fill(new Ellipse2D.Double(1.8, 5.3, 2.4, 2.4));
+            g.fill(new Ellipse2D.Double(10.8, 2.3, 2.4, 2.4));
+            g.fill(new Ellipse2D.Double(19.8, 5.3, 2.4, 2.4));
+            g.setColor(new Color(103, 62, 69));
+            g.fillPolygon(new int[]{12, 14, 12, 10}, new int[]{8, 11, 13, 11}, 4);
+        }
+
+        private static void paintClock(Graphics2D g) {
+            g.draw(new Ellipse2D.Double(2.5, 2.5, 19, 19));
+            g.draw(new Ellipse2D.Double(5, 5, 14, 14));
+            Path2D hands = new Path2D.Double();
+            hands.moveTo(12, 7);
+            hands.lineTo(12, 12);
+            hands.lineTo(15.5, 14);
+            g.draw(hands);
+        }
+
+        private static void paintBook(Graphics2D g, boolean question) {
+            Path2D cover = new Path2D.Double();
+            cover.moveTo(12, 6);
+            cover.curveTo(9, 3.5, 5, 3.5, 2.5, 4.5);
+            cover.lineTo(2.5, 17.5);
+            cover.curveTo(6, 16.5, 9.5, 17, 12, 19.5);
+            cover.curveTo(14.5, 17, 18, 16.5, 21.5, 17.5);
+            cover.lineTo(21.5, 4.5);
+            cover.curveTo(19, 3.5, 15, 3.5, 12, 6);
+            cover.closePath();
+            g.draw(cover);
+            g.drawLine(12, 6, 12, 19);
+            g.drawLine(5, 8, 9, 8);
+            g.drawLine(5, 11, 9, 11);
+            g.drawLine(5, 14, 8, 14);
+            if (question) {
+                Path2D mark = new Path2D.Double();
+                mark.moveTo(14.7, 8.6);
+                mark.curveTo(15, 6.3, 19.1, 6.2, 19.1, 8.7);
+                mark.curveTo(19.1, 10.4, 16.8, 10.1, 16.8, 12);
+                g.draw(mark);
+                g.fill(new Ellipse2D.Double(16.05, 13.5, 1.5, 1.5));
+            } else {
+                g.drawLine(15, 8, 19, 8);
+                g.drawLine(15, 11, 19, 11);
+                g.drawLine(15, 14, 18, 14);
+            }
+        }
     }
-    static final class RoyalButton extends JButton {
+
+    private static final class HomeButton extends JButton {
+        private final ButtonIcon icon;
         private final boolean primary;
-        private final boolean showIcon;
+        private final Timer animation = new Timer(16, event -> animate());
         private double scale = 1;
+        private float glow;
+        private float press;
 
-        RoyalButton(String text) {
-            this(text, false, false);
-        }
-
-        RoyalButton(String text, boolean primary) {
-            this(text, primary, true);
-        }
-
-        private RoyalButton(String text, boolean primary, boolean showIcon) {
+        HomeButton(String text, ButtonIcon icon) {
             super(text);
-            this.primary = primary;
-            this.showIcon = showIcon;
+            this.icon = icon;
+            primary = icon == ButtonIcon.CROWN;
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            getModel().addChangeListener(event -> {
+                if (!animation.isRunning()) animation.start();
+            });
+        }
+
+        void setScale(double scale) {
+            this.scale = scale;
+            repaint();
+        }
+
+        private void animate() {
+            float targetGlow = getModel().isRollover() ? 1 : 0;
+            float targetPress = getModel().isArmed() && getModel().isPressed() ? 1 : 0;
+            glow = approach(glow, targetGlow, .12f);
+            press = approach(press, targetPress, .24f);
+            repaint();
+            if (glow == targetGlow && press == targetPress) animation.stop();
+        }
+
+        private static float approach(float value, float target, float step) {
+            return Math.abs(target - value) <= step ? target : value + Math.copySign(step, target - value);
+        }
+
+        @Override
+        public void removeNotify() {
+            animation.stop();
+            glow = 0;
+            press = 0;
+            super.removeNotify();
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            if (scale <= 0) return;
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g.scale(scale, scale);
+            double width = getWidth() / scale;
+            double height = getHeight() / scale;
+
+            g.setColor(new Color(6, 3, 14, primary ? 120 : 90));
+            g.fill(new RoundRectangle2D.Double(3, 5, width - 6, height - 6, 13, 13));
+            g.translate(0, 1.5 * press);
+            RoundRectangle2D face = new RoundRectangle2D.Double(3, 2, width - 6, height - 7, 13, 13);
+            Color top = primary ? new Color(248, 232, 192) : new Color(66, 40, 87);
+            Color bottom = primary ? new Color(193, 145, 81) : new Color(27, 15, 48);
+            g.setPaint(new GradientPaint(0, 2, top, 0, (float) height - 5, bottom));
+            g.fill(face);
+
+            if (glow > 0) {
+                g.setColor(new Color(248, 216, 153, Math.round(30 * glow)));
+                g.setStroke(new BasicStroke(4));
+                g.draw(face);
+                g.setColor(new Color(255, 226, 167, Math.round(17 * glow)));
+                g.fill(face);
+            }
+            g.setStroke(new BasicStroke(1.05f));
+            g.setColor(isFocusOwner() ? new Color(255, 233, 181) : new Color(202, 159, 93));
+            g.draw(face);
+
+            RoundRectangle2D inset = new RoundRectangle2D.Double(6, 5, width - 12, height - 13, 9, 9);
+            g.setStroke(new BasicStroke(.65f));
+            g.setPaint(new GradientPaint(0, 5, new Color(255, 239, 202, primary ? 220 : 155),
+                    0, (float) height - 8, new Color(210, 165, 93, 110)));
+            g.draw(inset);
+
+            Font font = new Font("SansSerif", Font.BOLD, primary ? 18 : 11);
+            g.setFont(font);
+            double iconSize = primary ? 24 : 17;
+            double gap = primary ? 9 : 6;
+            FontMetrics metrics = g.getFontMetrics();
+            double textWidth = font.getStringBounds(getText(), g.getFontRenderContext()).getWidth();
+            double contentX = (width - textWidth - iconSize - gap) / 2;
+            double centerY = face.getCenterY();
+            icon.paint(g, contentX, centerY - iconSize / 2, iconSize);
+            g.setColor(primary ? new Color(49, 30, 36) : CREAM);
+            g.drawString(getText(), (float) (contentX + iconSize + gap),
+                    (float) (centerY + (metrics.getAscent() - metrics.getDescent()) / 2.0));
+            g.dispose();
+        }
+    }
+
+    static final class RoyalButton extends JButton {
+        RoyalButton(String text) {
+            super(text);
             setOpaque(false);
             setContentAreaFilled(false);
             setBorderPainted(false);
@@ -366,32 +484,29 @@ public final class HomeScreen extends JPanel {
             setRolloverEnabled(true);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
-        void setScale(double s){scale=s;repaint();}
-        @Override protected void paintComponent(Graphics gr) {
-            Graphics2D g=(Graphics2D)gr.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            int w=getWidth(),h=getHeight();int arc=(int)(15*scale);
-            if(primary) {
-                g.setColor(new Color(245,175,62,70));g.fillRoundRect(0,0,w,h,arc,arc);
-                g.setPaint(new GradientPaint(0,2,new Color(255,243,183),0,h,new Color(199,131,46)));
-            } else g.setPaint(new GradientPaint(0,0,new Color(58,35,84),0,h,new Color(18,17,49)));
-            g.fillRoundRect(3,3,w-6,h-6,arc,arc);
-            boolean highlighted = getModel().isRollover() || (!showIcon && isFocusOwner());
-            g.setColor(highlighted ? new Color(255,250,193) : GOLD);
-            g.setStroke(new BasicStroke((float)Math.max(1,1.4*scale)));g.drawRoundRect(3,3,w-7,h-7,arc,arc);
-            g.setColor(new Color(255,237,185,110));g.drawRoundRect(6,6,w-13,h-13,arc,arc);
-            if(primary) {crown(g,(int)(75*scale),(h-(int)(24*scale))/2,(int)(26*scale));}
-            else if (showIcon) {
-                if (getText().equals("GAME HISTORY")) drawClock(g,(int)(17*scale),h/2,(int)(7*scale));
-                else drawGear(g,(int)(17*scale),h/2,(int)(7*scale));
-            }
-            int fontSize = primary ? 19 : (showIcon ? 11 : 13);
-            g.setFont(new Font("SansSerif", Font.BOLD, Math.max(9, (int) (fontSize * scale))));
-            g.setColor(primary?new Color(32,20,42):CREAM);
-            FontMetrics fm=g.getFontMetrics();int tx=(w-fm.stringWidth(getText()))/2+(primary?(int)(10*scale):0);
-            if (!primary && showIcon) tx=Math.max(tx,(int)(36*scale));
-            g.drawString(getText(),tx,(h-fm.getHeight())/2+fm.getAscent());g.dispose();
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth();
+            int height = getHeight();
+            g.setPaint(new GradientPaint(0, 0, new Color(58, 35, 84), 0, height, new Color(18, 17, 49)));
+            g.fillRoundRect(3, 3, width - 6, height - 6, 15, 15);
+            g.setColor(getModel().isRollover() || isFocusOwner() ? new Color(255, 250, 193) : GOLD);
+            g.setStroke(new BasicStroke(1.4f));
+            g.drawRoundRect(3, 3, width - 7, height - 7, 15, 15);
+            g.setColor(new Color(255, 237, 185, 110));
+            g.drawRoundRect(6, 6, width - 13, height - 13, 15, 15);
+            g.setFont(new Font("SansSerif", Font.BOLD, 13));
+            g.setColor(CREAM);
+            FontMetrics metrics = g.getFontMetrics();
+            g.drawString(getText(), (width - metrics.stringWidth(getText())) / 2,
+                    (height - metrics.getHeight()) / 2 + metrics.getAscent());
+            g.dispose();
         }
     }
+
     private static BufferedImage loadImage(String name) {
         try (InputStream in = HomeScreen.class.getResourceAsStream("/" + name)) {
             if (in != null) return ImageIO.read(in);
