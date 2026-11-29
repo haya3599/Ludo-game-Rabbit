@@ -69,10 +69,12 @@ public final class HowToPlayScreen extends JPanel {
               <p><b>Easy</b> is available now and uses the Regular Dice (1–6).</p>
               <p><b>Medium</b> is available now and adds the Boost Dice (1–3) to the Regular Dice.
               <b>Hard</b> is available now and uses the UltraBoost Dice (1–6) with the Regular Dice.</p>
-              <p class="formula">Movement = Regular Dice × (Multiplier Die − 1)</p>
-              <p>The formula applies to pieces already on the board. A multiplier die showing 1 gives zero steps.
+              <p class="formula">Shared-track movement = Regular Dice × (Multiplier Die − 1)</p>
+              <p>A piece starting on the shared track uses this distance for its whole move, including when it enters home.
+              A piece already on its home track moves by the Regular Dice alone. You can choose any highlighted piece.
+              A multiplier die showing 1 gives zero shared-track steps, and home-track pieces can still move.
               Only the Regular Dice determines castle exit. A Regular 6 can release a piece even when the
-              multiplier gives zero steps.</p>
+              multiplier gives zero shared-track steps.</p>
 
               <h2>Special Squares</h2>
               <p>A # on a coloured track square marks that colour's start. Coloured arrows guide matching pieces

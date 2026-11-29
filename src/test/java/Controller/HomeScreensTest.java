@@ -80,7 +80,8 @@ class HomeScreensTest {
                     "must match the steps still needed", "Double Block",
                     "Easy is available now", "Medium is available now", "Boost Dice (1–3)",
                     "Hard is available now", "UltraBoost Dice",
-                    "Movement = Regular Dice × (Multiplier Die − 1)", "determines castle exit",
+                    "Shared-track movement = Regular Dice × (Multiplier Die − 1)", "determines castle exit",
+                    "A piece already on its home track moves by the Regular Dice alone",
                     "A # on a coloured track square marks", "Stars protect pieces from capture on all boards",
                     "Landing on an unprotected track square", "A player finishes",
                     "only one player is still unfinished", "that player ranks last")) {

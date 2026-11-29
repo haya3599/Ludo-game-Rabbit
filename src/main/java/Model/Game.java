@@ -112,17 +112,14 @@ public final class Game {
             return passTurn("Third consecutive six. This roll is canceled.");
         }
 
-        boolean zeroSteps = lastDiceRoll.movementSteps() == 0;
         if (legalMoves(lastDiceRoll).isEmpty()) {
-            if (zeroSteps && regularValue == 6) {
-                return RollOutcome.noMove(lastDiceRoll, "Zero steps. Roll again for the Regular six.");
+            if (lastDiceRoll.movementSteps() == 0 && regularValue == 6) {
+                return RollOutcome.noMove(lastDiceRoll, "No legal move. Roll again for the Regular six.");
             }
-            return passTurn(zeroSteps ? "Zero steps." : "No legal move for " + getCurrentPlayer().getName() + ".");
+            return passTurn("No legal move for " + getCurrentPlayer().getName() + ".");
         }
         movePending = true;
-        return RollOutcome.pending(lastDiceRoll, zeroSteps
-                ? "Zero steps on the board. Select a castle piece to enter."
-                : "Select one of your highlighted pieces.");
+        return RollOutcome.pending(lastDiceRoll, "Select one of your highlighted pieces.");
     }
 
     public ActionResult move(Piece piece) {
@@ -187,8 +184,10 @@ public final class Game {
         Map<Piece, MovementRules.Move> full = new LinkedHashMap<>();
         Map<Piece, MovementRules.Move> partial = new LinkedHashMap<>();
         for (Piece piece : getCurrentPlayer().getPieces()) {
+            int steps = piece.getLocation() == PieceLocation.HOME
+                    ? roll.regularValue() : roll.movementSteps();
             MovementRules.Move move = MovementRules.evaluate(
-                    piece, roll.regularValue(), roll.movementSteps(), blocks);
+                    piece, roll.regularValue(), steps, blocks);
             if (move != null) {
                 (move.full() ? full : partial).put(piece, move);
             }

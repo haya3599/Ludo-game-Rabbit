@@ -13,6 +13,7 @@ public record DiceRoll(int regularValue, int multiplierValue) {
         return multiplierValue != 0;
     }
 
+    /** Distance for a piece starting on the shared track. */
     public int movementSteps() {
         return hasMultiplier() ? regularValue * (multiplierValue - 1) : regularValue;
     }

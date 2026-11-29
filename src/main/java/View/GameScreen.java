@@ -635,9 +635,8 @@ public final class GameScreen extends JPanel {
             if (roll == null || !roll.hasMultiplier()) {
                 movementResult.setText(" ");
             } else {
-                int steps = roll.movementSteps();
-                movementResult.setText("%d × (%d − 1) = %d %s".formatted(
-                        roll.regularValue(), roll.multiplierValue(), steps, steps == 1 ? "step" : "steps"));
+                movementResult.setText("Shared: %d × (%d − 1) = %d  |  Home: %d".formatted(
+                        roll.regularValue(), roll.multiplierValue(), roll.movementSteps(), roll.regularValue()));
             }
         }
     }
