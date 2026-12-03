@@ -1,4 +1,4 @@
-# Architecture — Iteration 1
+# Architecture — Iteration 2
 
 The application follows MVC. `Model` does not import Swing or the other two packages. `View` reads model state in order to draw it. `Controller` is the only package that calls both.
 
@@ -11,12 +11,14 @@ The model owns game state and rules.
 | `PlayerColor` | Red, Blue, Green, and Yellow, plus the start index on the 52-square track |
 | `Player` | Name, colour, and four pieces |
 | `Piece` | Castle, track, or home-lane location, and progress along that player's route |
-| `GameConfig` | The names and colours chosen before the match. Difficulty is the constant `Easy` |
+| `GameConfig` | The names, colours, and difficulty chosen before the match |
 | `GameConfigValidator` | Rejects counts outside 2–4, blank names, missing colours, and duplicate colours |
 | `ValidationResult` | The error list shown by the setup screen |
 | `MatchSetup` | Builds players only after validation succeeds |
 | `GridPoint`, `BoardGeometry` | Track, home lanes, castle slots, start squares, and arrow squares |
-| `Dice` | A fair six-sided die, or a scripted sequence for tests |
+| `BoardLayoutTemplate` | Shared board construction for Medium and Hard |
+| `DiceCreator`, `GameDie` | Factory Method and dice implementations for Regular, Boost, and UltraBoost |
+| `DiceRoll`, `MovementStrategy` | Raw roll values and shared-track step calculation |
 | `MovementRules` | Castle exit and route movement, including the home lane and the exact-finish limit |
 | `Game` | Current player, turn number, pending roll, and turn order |
 | `RollOutcome`, `ActionResult` | What the controller tells the player after a roll or a click |
@@ -28,9 +30,9 @@ The view owns widgets and painting.
 | Class | Responsibility |
 | --- | --- |
 | `MainFrame` | One window. Shows a single registered screen |
-| `HomeScreen` | Title and the three home buttons |
+| `HomeScreen` | New Game, Game History, Question Management, and How to Play |
 | `ComingSoon` | The "Coming in a future iteration" message |
-| `GameSetupScreen` | Player count, names, colours, Back, and Start Easy Game |
+| `GameSetupScreen` | Player count, names, colours, and difficulty selection |
 | `GameScreen` | Turn, current player, die, MM:SS timer, Roll Dice, and messages |
 | `BoardPanel` | Draws geometry and pieces with `Graphics2D`. Clicks are reported; legality is not decided here |
 | `DiceFacePanel` | Draws the latest roll |
@@ -46,29 +48,27 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | `ScreenRegistry` | Registers the screens that belong to the integrated build |
 | `HomeScreens` | New Game opens setup. History and question management show the future-iteration message |
 | `SetupScreens` | Runs `GameConfigValidator` and refuses to start while the form is invalid |
-| `BoardScreens` | Creates a `Game` with a random die and shows the board |
+| `BoardScreens` | Creates a `Game` for the selected difficulty and shows the board |
 | `GameplayController` | Roll Dice and piece clicks |
 
 `Main` only starts Swing and calls `AppController.launch`.
 
 ## Board representation
 
-`BoardGeometry` stores a 15 by 15 grid without using AWT colours.
+`BoardGeometry` stores the routes and square markers for each match. The Easy board uses a 15 by 15 grid. Medium and Hard add rings of 64 and 72 squares, respectively, with fixed starts and arrows.
 
-- The main track has 52 distinct squares, travelled clockwise.
-- Start indexes are 0 (Red), 13 (Green), 26 (Yellow), and 39 (Blue).
-- Each colour has an arrow on the last main-track square of its own route, two squares before it would return to its start (track indexes 50, 11, 24, and 37 for Red, Green, Yellow, and Blue). Route progress 0–50 is on the track; 51–56 is in the home lane.
-- The next six steps are that colour's home lane. The sixth square is the final home square.
-- Castle slots are the four piece positions inside each yard.
+- Easy has 52 shared track squares. Its start indexes are 0 (Red), 13 (Green), 26 (Yellow), and 39 (Blue). Its own-colour arrows lead into the home lane.
+- Medium and Hard have additional arrows that lead to the next inner track. All difficulties use six-square home lanes and four castle slots per colour.
+- At match setup, stars are sampled without replacement from shared squares other than starts and arrows. Medium and Hard also place question and surprise markers in that sample.
 
-These coordinates follow the written Easy specification. The SRS figures were not stored in the repository, so the exact cell positions should be checked against those figures later. Yards for colours that are not playing are still drawn. Only participating players receive pieces.
+Yards for colours that are not playing are still drawn. Only participating players receive pieces.
 
 ## Dice and movement
 
 1. The current player rolls. A second roll is rejected while a move is pending, and the Roll Dice button is disabled.
 2. Legal pieces are highlighted. A castle piece is legal only when the roll is 6. The 6 is spent by leaving the castle: the piece stops on the start square and does not also move six steps.
-3. A piece already on the route moves forward by the roll. Steps that pass the arrow enter the home lane.
-4. A move that would pass the final home square is illegal. The player can choose another legal piece. If none exists, the turn passes with a message.
+3. `DiceRoll` selects the movement strategy for the shared track. For Easy it uses the Regular result. For Medium and Hard it multiplies the Regular result by the multiplier face minus one. A piece already in its home lane uses the Regular result.
+4. `MovementRules` rejects a move that would pass final home. An opponent's Double Block prevents landing or passing in either direction. If no full move is available, a piece may take a positive partial move to the square before a block.
 5. A click on another player's piece is rejected and does not change the turn.
 6. After a legal move, the model updates the piece and the view repaints from the new position.
 
@@ -76,8 +76,8 @@ All four players share one computer. "Only the current player can roll" means th
 
 ## Turn progression
 
-Players act in the order they were added during setup, not in colour order. The turn number starts at 1 and increases when the turn passes. A completed move on a 6 grants another roll unless the player has finished all four pieces. Finished players are recorded in finish order and skipped in subsequent turns. The rule that cancels a third consecutive 6 is not implemented.
+Players act in setup order. The turn number starts at 1 and increases when the turn passes. A Regular 6 grants another roll even if a block or zero shared-track steps leave no move. The turn passes after a player finishes all four pieces, when every unfinished piece would overshoot final home, or when the third consecutive six is canceled. Finished players are recorded in finish order and skipped in subsequent turns.
 
-After movement, `Game` returns a single opposing piece on the destination track square to its castle, resetting its progress. Only star squares are protected; # start squares allow captures. Passing pieces, friendly pieces, pieces in home lanes, and destinations occupied by multiple rivals do not trigger this capture rule. Double Block rules remain unimplemented.
+After movement, `Game` returns a single opposing piece on an unprotected destination track square to its castle. Stars, starts, and surprise squares protect pieces from capture.
 
 The game ends as soon as all but one player have finished (1, 2, or 3 finishers for games of 2, 3, or 4). `Game` rejects further rolls and moves. `GameplayController` switches `GameScreen` to results with the finish order followed by the remaining player, stops the clock and disables play. The results button returns directly to Home.

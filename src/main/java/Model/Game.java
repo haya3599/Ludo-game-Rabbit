@@ -113,7 +113,7 @@ public final class Game {
         }
 
         if (legalMoves(lastDiceRoll).isEmpty()) {
-            if (lastDiceRoll.movementSteps() == 0 && regularValue == 6) {
+            if (regularValue == 6 && !allUnfinishedPiecesOvershootHome(lastDiceRoll)) {
                 return RollOutcome.noMove(lastDiceRoll, "No legal move. Roll again for the Regular six.");
             }
             return passTurn("No legal move for " + getCurrentPlayer().getName() + ".");
@@ -184,15 +184,24 @@ public final class Game {
         Map<Piece, MovementRules.Move> full = new LinkedHashMap<>();
         Map<Piece, MovementRules.Move> partial = new LinkedHashMap<>();
         for (Piece piece : getCurrentPlayer().getPieces()) {
-            int steps = piece.getLocation() == PieceLocation.HOME
-                    ? roll.regularValue() : roll.movementSteps();
             MovementRules.Move move = MovementRules.evaluate(
-                    piece, roll.regularValue(), steps, blocks);
+                    piece, roll.regularValue(), movementSteps(piece, roll), blocks);
             if (move != null) {
                 (move.full() ? full : partial).put(piece, move);
             }
         }
         return full.isEmpty() ? partial : full;
+    }
+
+    private boolean allUnfinishedPiecesOvershootHome(DiceRoll roll) {
+        return getCurrentPlayer().getPieces().stream()
+                .filter(piece -> !piece.isFinished())
+                .allMatch(piece -> piece.getLocation() != PieceLocation.CASTLE
+                        && movementSteps(piece, roll) > piece.maxProgress() - piece.getProgress());
+    }
+
+    private static int movementSteps(Piece piece, DiceRoll roll) {
+        return piece.getLocation() == PieceLocation.HOME ? roll.regularValue() : roll.movementSteps();
     }
 
     private Set<GridPoint> opponentBlocks() {

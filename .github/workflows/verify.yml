@@ -1,0 +1,38 @@
+name: Verify Ludo on Windows, macOS, and Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '19'
+
+      - name: Build and test
+        run: mvn --batch-mode "-Djava.awt.headless=true" clean verify
+
+      - name: Upload executable JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-${{ matrix.os }}
+          path: target/ludo-game-1.0-SNAPSHOT.jar
+          if-no-files-found: error

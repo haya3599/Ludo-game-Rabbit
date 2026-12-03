@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -156,8 +157,11 @@ class GameFlowTest {
         Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(1));
         Piece attacker = game.getPlayers().get(0).getPieces().get(0);
         Piece opponent = game.getPlayers().get(1).getPieces().get(0);
-        attacker.placeAtProgress(2);
-        opponent.placeAtProgress(16); // Both land at absolute track index 3.
+        int target = IntStream.range(1, 13)
+                .filter(index -> !game.getBoardGeometry().isProtectedSquare(index))
+                .findFirst().orElseThrow();
+        attacker.placeAtProgress(target - 1);
+        opponent.placeAtProgress(target + 13);
         game.roll();
         assertEquals(ActionResult.OK, game.move(attacker));
         assertEquals(PieceLocation.CASTLE, opponent.getLocation());
@@ -173,17 +177,19 @@ class GameFlowTest {
         Piece attacker = game.getPlayers().get(0).getPieces().get(0);
         Piece passed = game.getPlayers().get(1).getPieces().get(0);
         Piece protectedPiece = game.getPlayers().get(1).getPieces().get(1);
-        attacker.placeAtProgress(6);
-        passed.placeAtProgress(20); // Absolute index 7, crossed by the move.
-        protectedPiece.placeAtProgress(21); // Star at absolute index 8.
+        int star = IntStream.range(2, 51)
+                .filter(index -> index != 38 && index != 39)
+                .filter(index -> game.getBoardGeometry().getSpecialSquare(index) == BoardGeometry.SpecialSquare.STAR)
+                .findFirst().orElseThrow();
+        int blueProgress = Math.floorMod(star - PlayerColor.BLUE.getStartIndex(), Piece.TRACK_LENGTH);
+        attacker.placeAtProgress(star - 2);
+        passed.placeAtProgress(blueProgress - 1);
+        protectedPiece.placeAtProgress(blueProgress);
         game.roll();
         assertEquals(ActionResult.OK, game.move(attacker));
-        assertEquals(20, passed.getProgress());
-        assertEquals(21, protectedPiece.getProgress());
-        for (PlayerColor color : PlayerColor.values()) {
-            assertTrue(BoardGeometry.isProtected((color.getStartIndex() + 8) % Piece.TRACK_LENGTH));
-            assertFalse(BoardGeometry.isProtected(color.getStartIndex()));
-        }
+        assertEquals(star, attacker.getTrackIndex());
+        assertEquals(blueProgress - 1, passed.getProgress());
+        assertEquals(blueProgress, protectedPiece.getProgress());
     }
 
     @Test
@@ -313,21 +319,20 @@ class GameFlowTest {
     }
 
     @Test
-    void landingOnANewStarDoesNotCaptureAnOpponent() {
-        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(1));
+    void castleExitOntoAProtectedStartDoesNotCaptureAnOpponent() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(6));
         Piece attacker = game.getPlayers().get(0).getPieces().get(0);
         Piece opponent = game.getPlayers().get(1).getPieces().get(0);
-        attacker.placeAtProgress(7);
-        opponent.placeAtProgress(21); // Absolute index 8: the red star.
+        opponent.placeAtProgress(13); // Red's start.
         game.roll();
         assertEquals(ActionResult.OK, game.move(attacker));
-        assertEquals(8, attacker.getTrackIndex());
+        assertEquals(PlayerColor.RED.getStartIndex(), attacker.getTrackIndex());
         assertEquals(PieceLocation.TRACK, opponent.getLocation());
-        assertEquals(8, opponent.getTrackIndex());
+        assertEquals(attacker.getTrackIndex(), opponent.getTrackIndex());
     }
 
     @Test
-    void hashStartSquaresAllowCapturesForEveryColor() {
+    void hashStartSquaresProtectEveryColorFromCapture() {
         PlayerColor[] colors = PlayerColor.values();
         for (int i = 0; i < colors.length; i++) {
             PlayerColor defenderColor = colors[i];
@@ -341,7 +346,8 @@ class GameFlowTest {
             game.roll();
             assertEquals(ActionResult.OK, game.move(attacker));
             assertEquals(defenderColor.getStartIndex(), attacker.getTrackIndex());
-            assertEquals(PieceLocation.CASTLE, defender.getLocation());
+            assertEquals(PieceLocation.TRACK, defender.getLocation());
+            assertEquals(attacker.getTrackIndex(), defender.getTrackIndex());
         }
     }
 

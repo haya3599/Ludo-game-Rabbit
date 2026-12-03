@@ -1,7 +1,6 @@
 package View;
 
 import Model.BoardGeometry;
-import Model.Difficulty;
 import Model.GridPoint;
 import Model.Piece;
 import Model.Player;
@@ -214,7 +213,7 @@ public final class BoardPanel extends JPanel {
             }
             BoardGeometry.SpecialSquare special = geometry.getSpecialSquare(index);
             if (special != null) {
-                paintSpecialSquare(g2, point, index, special);
+                paintSpecialSquare(g2, point, special);
             }
             BoardGeometry.Arrow arrow = geometry.getArrow(index);
             if (arrow != null) {
@@ -223,13 +222,9 @@ public final class BoardPanel extends JPanel {
         }
     }
 
-    private void paintSpecialSquare(Graphics2D g2, GridPoint point, int index, BoardGeometry.SpecialSquare special) {
+    private void paintSpecialSquare(Graphics2D g2, GridPoint point, BoardGeometry.SpecialSquare special) {
         switch (special) {
-            case STAR -> {
-                Color color = geometry.getDifficulty() == Difficulty.EASY
-                        ? royal(BoardGeometry.starColor(index)) : new Color(95, 68, 37);
-                drawMarker(g2, point, "★", color);
-            }
+            case STAR -> drawMarker(g2, point, "★", new Color(95, 68, 37));
             case EASY_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.GREEN));
             case MEDIUM_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.YELLOW));
             case HARD_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.RED));

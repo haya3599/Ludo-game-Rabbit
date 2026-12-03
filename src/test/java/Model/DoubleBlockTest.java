@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -95,9 +96,12 @@ class DoubleBlockTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {4, 8})
-    void fallbackCapturesOnlyAtItsActualUnprotectedDestination(int stop) {
+    @ValueSource(booleans = {false, true})
+    void fallbackCapturesOnlyAtItsActualUnprotectedDestination(boolean protectedSquare) {
         Game game = easy(3);
+        int stop = protectedSquare ? PlayerColor.GREEN.getStartIndex() : IntStream.range(4, 11)
+                .filter(index -> !game.getBoardGeometry().isProtectedSquare(index))
+                .findFirst().orElseThrow();
         Piece red = piece(game, 0, 0);
         red.placeAtProgress(stop - 1);
         stack(game, 1, 2, stop + 14);
@@ -107,7 +111,7 @@ class DoubleBlockTest {
         game.roll();
         assertEquals(ActionResult.OK, game.move(red));
         assertEquals(stop, red.getProgress());
-        assertEquals(stop == 8 ? PieceLocation.TRACK : PieceLocation.CASTLE, single.getLocation());
+        assertEquals(protectedSquare ? PieceLocation.TRACK : PieceLocation.CASTLE, single.getLocation());
         assertEquals(stop + 14, piece(game, 1, 0).getProgress());
     }
 
@@ -116,13 +120,14 @@ class DoubleBlockTest {
         Game game = easy(3);
         Piece resident = piece(game, 0, 0);
         Piece approaching = piece(game, 0, 1);
-        resident.placeAtProgress(8);
-        approaching.placeAtProgress(6);
-        stack(game, 1, 2, 21);
+        int start = PlayerColor.GREEN.getStartIndex();
+        resident.placeAtProgress(start);
+        approaching.placeAtProgress(start - 2);
+        stack(game, 1, 2, start + 13);
         game.roll();
         assertEquals(List.of(resident), game.getLegalPieces());
         assertEquals(ActionResult.OK, game.move(resident));
-        assertEquals(11, resident.getProgress());
+        assertEquals(start + 3, resident.getProgress());
     }
 
     @Test
@@ -141,27 +146,29 @@ class DoubleBlockTest {
         assertEquals(1, game.getTurnNumber());
     }
 
-    @Test
-    void opponentBlockOnStartPreventsEveryCastleExit() {
-        Game game = easy(6);
-        stack(game, 1, 2, 13);
-        game.roll();
-        assertFalse(game.isMovePending());
-        assertEquals(2, game.getTurnNumber());
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void opponentBlockOnStartPreventsCastleExitButOnlyTheThirdSixPassesTheTurn(Difficulty difficulty) {
+        GameDie multiplier = difficulty == Difficulty.EASY ? null : Dice.scripted(2, 2, 2);
+        Game game = game(difficulty, Dice.scripted(6, 6, 6), multiplier);
+        blockRedStart(game);
+
+        for (int roll = 0; roll < 2; roll++) {
+            assertFalse(game.roll().isMovePending());
+            assertEquals(1, game.getTurnNumber());
+            assertEquals(game.getPlayers().get(0), game.getCurrentPlayer());
+        }
         assertEquals(PieceLocation.CASTLE, piece(game, 0, 0).getLocation());
+        assertFalse(game.roll().isMovePending());
+        assertEquals(2, game.getTurnNumber());
+        assertEquals(game.getPlayers().get(1), game.getCurrentPlayer());
     }
 
     @ParameterizedTest
     @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
     void blockedCastleExitOnZeroStepSixPreservesReroll(Difficulty difficulty) {
         Game game = game(difficulty, () -> 6, () -> 1);
-        BoardGeometry board = game.getBoardGeometry();
-        GridPoint redStart = board.routeCell(PlayerColor.RED, 0);
-        int blueProgress = 0;
-        while (!board.routeCell(PlayerColor.BLUE, blueProgress).equals(redStart)) {
-            blueProgress++;
-        }
-        stack(game, 1, 2, blueProgress);
+        blockRedStart(game);
         game.roll();
         assertEquals(1, game.getTurnNumber());
         assertFalse(game.isMovePending());
@@ -294,6 +301,15 @@ class DoubleBlockTest {
 
     static Game easy(int... rolls) {
         return game(Difficulty.EASY, Dice.scripted(rolls), null);
+    }
+
+    private static void blockRedStart(Game game) {
+        BoardGeometry board = game.getBoardGeometry();
+        GridPoint redStart = board.routeCell(PlayerColor.RED, 0);
+        int blueProgress = IntStream.range(0, board.getHomeEntryProgress(PlayerColor.BLUE))
+                .filter(progress -> board.routeCell(PlayerColor.BLUE, progress).equals(redStart))
+                .findFirst().orElseThrow();
+        stack(game, 1, 2, blueProgress);
     }
 
     private static Game game(Difficulty difficulty, GameDie regular, GameDie multiplier) {

@@ -23,8 +23,35 @@ class DifficultyBoardTest {
     void legacyConfigurationDefaultsToEasy() {
         GameConfig config = new GameConfig(SLOTS);
         assertEquals("Easy", config.getDifficulty());
-        assertSame(BoardGeometry.easy(), Game.start(config, Dice.scripted(6)).getBoardGeometry());
+        assertEquals(Difficulty.EASY, Game.start(config, Dice.scripted(6)).getBoardGeometry().getDifficulty());
         assertFalse(GameConfigValidator.validate(new GameConfig(SLOTS, null)).isValid());
+    }
+
+    @Test
+    void easyMatchesGetTheirOwnBoardWithFourRandomStarsAndFixedMarkers() {
+        BoardGeometry first = BoardGeometry.forDifficulty(Difficulty.EASY, new Random(1));
+        BoardGeometry second = BoardGeometry.forDifficulty(Difficulty.EASY, new Random(2));
+        Set<Integer> firstStars = easyStars(first);
+        Set<Integer> secondStars = easyStars(second);
+
+        assertEquals(4, firstStars.size());
+        assertEquals(4, secondStars.size());
+        assertNotEquals(firstStars, secondStars);
+        assertEquals(BoardGeometry.track(), first.getTrack());
+        assertEquals(first.getTrack(), second.getTrack());
+        assertEquals(markers(BoardGeometry.easy(), true), markers(first, true));
+        assertEquals(markers(first, true), markers(second, true));
+        assertEquals(markers(BoardGeometry.easy(), false), markers(first, false));
+        assertEquals(markers(first, false), markers(second, false));
+
+        GameConfig config = new GameConfig(SLOTS, Difficulty.EASY);
+        Game firstGame = Game.start(config, Dice.scripted(6));
+        Game secondGame = Game.start(config, Dice.scripted(6));
+        assertNotSame(firstGame.getBoardGeometry(), secondGame.getBoardGeometry());
+        assertEquals(4, easyStars(firstGame.getBoardGeometry()).size());
+        for (Player player : firstGame.getPlayers()) {
+            assertSame(firstGame.getBoardGeometry(), player.getBoardGeometry());
+        }
     }
 
     @Test
@@ -318,6 +345,22 @@ class DifficultyBoardTest {
                     BoardGeometry.cellFor(piece));
             assertFalse(MovementRules.isLegal(piece, 1));
         }
+    }
+
+    private static Set<Integer> easyStars(BoardGeometry board) {
+        Set<Integer> stars = new HashSet<>();
+        for (int index = 0; index < board.getTrack().size(); index++) {
+            BoardGeometry.SpecialSquare square = board.getSpecialSquare(index);
+            if (square != null) {
+                assertEquals(BoardGeometry.SpecialSquare.STAR, square);
+                assertNull(board.getStartingColor(index));
+                assertNull(board.getArrow(index));
+                stars.add(index);
+            }
+            assertEquals(stars.contains(index) || board.getStartingColor(index) != null,
+                    board.isProtectedSquare(index));
+        }
+        return stars;
     }
 
     private static BoardGeometry medium(long seed) {

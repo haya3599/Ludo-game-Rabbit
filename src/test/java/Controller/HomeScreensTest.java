@@ -76,13 +76,13 @@ class HomeScreensTest {
                     "Captures and Protection", "Difficulty Levels", "Special Squares",
                     "Winning and Final Rankings", "2–4 players", "different colour",
                     "Choose Easy, Medium, or Hard, then select Start Game", "Regular 6",
-                    "grants an extra roll unless you finish all four pieces", "the third roll is canceled",
+                    "grants an extra roll", "would overshoot final home", "The third 6 is canceled",
                     "must match the steps still needed", "Double Block",
                     "Easy is available now", "Medium is available now", "Boost Dice (1–3)",
                     "Hard is available now", "UltraBoost Dice",
                     "Shared-track movement = Regular Dice × (Multiplier Die − 1)", "determines castle exit",
                     "A piece already on its home track moves by the Regular Dice alone",
-                    "A # on a coloured track square marks", "Stars protect pieces from capture on all boards",
+                    "A # on a coloured track square marks", "Stars protect pieces from capture on all boards, as do # start squares",
                     "Landing on an unprotected track square", "A player finishes",
                     "only one player is still unfinished", "that player ranks last")) {
                 assertTrue(text.contains(required), () -> "The guide is missing \"" + required + "\"");

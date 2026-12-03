@@ -46,19 +46,20 @@ public final class HowToPlayScreen extends JPanel {
               <p>The Regular Dice rolls 1–6. A Regular 6 lets you place one piece from your castle on your
               start square, or lets you move a piece already on the board if you have a legal move. A piece leaving the castle
               stops on its start square. If none of your pieces are on the board and you roll 1–5, the turn passes.</p>
-              <p>A completed move on a Regular 6 grants an extra roll unless you finish all four pieces.
-              On three consecutive sixes, the third roll is canceled and the turn passes to the next player.</p>
+              <p>A Regular 6 grants an extra roll, including when a block or zero shared-track steps leaves
+              you without a move. The turn passes if you finish all four pieces, if all your unfinished pieces
+              would overshoot final home, or if you roll a third consecutive 6. The third 6 is canceled.</p>
 
               <h2>Moving Pieces</h2>
               <p>Roll the dice and select one of your highlighted pieces. Pieces move clockwise and follow
               arrows of their own colour. To reach final home, your move must match the steps still needed.
-              If the roll would take a piece past final home, choose another legal piece. If you have no legal move,
-              the turn passes. In Medium and Hard, a Regular 6 with zero steps still grants another roll.</p>
+              If the roll would take a piece past final home, choose another legal piece. If you have no legal move
+              on a roll of 1–5, the turn passes.</p>
 
               <h2>Captures and Protection</h2>
               <p>Landing on an unprotected track square occupied by exactly one opponent piece
-              sends it back to its castle. Stars protect pieces from capture on all boards. In Medium and Hard,
-              # start squares and surprise squares also protect pieces.</p>
+              sends it back to its castle. Stars protect pieces from capture on all boards, as do # start squares.
+              Surprise squares also protect pieces in Medium and Hard.</p>
               <p>A Double Block forms when at least two pieces of the same player share any square.
               Opponents cannot land on or pass through it in either direction.
               If none of your pieces can make a full move, you may move an eligible piece to the square

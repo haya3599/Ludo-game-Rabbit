@@ -185,16 +185,19 @@ class DiceGameplayTest {
         assertFalse(overshoot.isFinished());
     }
 
-    @Test
-    void multipliedSixPassesWhenEveryMoveOvershootsHome() {
-        Game game = medium(Dice.scripted(6), Dice.scripted(3));
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void regularSixPassesWhenEveryUnfinishedPieceWouldOvershootHome(Difficulty difficulty) {
+        Game game = Game.start(new GameConfig(PLAYERS, difficulty), Dice.scripted(6),
+                difficulty == Difficulty.EASY ? null : Dice.scripted(3));
         for (Piece piece : game.getCurrentPlayer().getPieces()) {
             piece.placeAtProgress(piece.maxProgress() - 1);
         }
+        Piece finished = game.getCurrentPlayer().getPieces().get(0);
+        finished.placeAtProgress(finished.maxProgress());
 
         RollOutcome roll = game.roll();
 
-        assertEquals(12, roll.getDiceRoll().movementSteps());
         assertFalse(roll.isMovePending());
         assertSame(game.getPlayers().get(1), game.getCurrentPlayer());
     }

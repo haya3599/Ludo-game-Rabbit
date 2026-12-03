@@ -2,12 +2,12 @@
 
 Team RABBIT — Software Engineering and Software Quality Assurance in Information Systems.
 
-Iteration 1 delivers a playable Easy Ludo game. The code is original. It uses Java 17, Maven, Java Swing, JUnit 5, and an MVC split. Package names are `Model`, `View`, and `Controller`, as required by the course.
+Iteration 2 delivers the core Ludo game on Easy, Medium, and Hard. The application uses Java Swing and MVC, with Maven for builds and JUnit 5 for tests.
 
 ## Requirements
 
-- JDK 17 or newer. The compiler target is Java 17. This repository was built with JDK 23.
-- Apache Maven 3.9 or newer. Maven was not on the system PATH during development; Apache Maven 3.9.11 was used from a local install.
+- JDK 17 or newer. The compiler targets Java 17. Iteration 2 was verified with JDK 19.
+- Apache Maven 3.9 or newer.
 
 ## MVC
 
@@ -26,74 +26,42 @@ ludo-game/
 ├── src/main/java/View/
 ├── src/main/java/Controller/
 ├── src/main/resources/
-├── src/test/java/Model/
+├── src/test/java/
 └── docs/
 ```
 
-## Iteration 1
+## Iteration 2
 
-- Home screen titled LUDO EDUCATIONAL GAME, with New Game, Game History, and Question Management.
-- Game History and Question Management show "Coming in a future iteration".
-- Game setup for 2, 3, or 4 players, with a name and a unique colour (Red, Blue, Green, or Yellow).
-- Difficulty is fixed to Easy.
-- Empty names, duplicate colours, and player counts outside 2–4 are rejected.
-- Each participating player starts with four pieces in their castle.
-- Easy board: 52-square clockwise track and six home-lane squares per colour.
-- Regular die, 1 through 6. A castle piece can leave only on a 6, and that 6 places it on the colour's start square.
-- The current player chooses a legal piece. Illegal selections and other players' pieces are rejected.
-- A completed move on a 6 grants another roll unless the player finishes. Finished players are skipped.
-- Landing on exactly one rival on a regular track square returns that piece to its castle. Only star squares protect pieces from capture; # start squares do not.
-- Pieces enter their home lane directly from the drawn arrow, with an exact roll required to reach the final square.
-- Play ends when only one player has not finished all four pieces (1 finisher for 2 players, 2 for 3, 3 for 4). Results show finish order and the remaining player last; the clock stops.
-- The board shows the current player, the latest roll, the turn number, and elapsed time as MM:SS.
+- Set up a local game for 2–4 players with names, unique colours, and a difficulty. Each player starts with four pieces in their castle.
+- Easy uses the Regular die on a 52-square track. Medium adds a 64-square ring and the Boost die. Hard adds another 72-square ring and uses the UltraBoost die with the Regular die.
+- Each match places its stars randomly on the shared track. Starting squares and arrows have fixed positions. Stars, `#` starts, and surprise squares protect pieces from capture.
+- A Regular 6 can release a castle piece and grants an extra roll even if a Double Block or zero shared-track steps leave no move. The turn passes after the player finishes all four pieces, when every unfinished piece would overshoot final home, or when the third consecutive six is canceled.
+- Double Blocks prevent opponents from landing on or passing through them. If no full move is available, an eligible piece may stop just before a block.
+- Pieces already in their home lanes use only the Regular die. Reaching final home requires the exact distance.
+- The game shows the current player, dice, turn number, and elapsed time. Once all but one player finish, it stops the clock and shows the final rankings.
 
-## Later iterations
+## Iteration 3
 
-Not implemented in this iteration:
-
-- Medium and Hard boards
-- Boost and UltraBoost dice
-- Educational questions and question management
-- Surprise squares, Double Blocks, and additional protection rules
-- Cancellation of three consecutive sixes
-- CSV game history
-- Authorization
+- Question prompts and answer effects, surprise-square effects, CSV game history, and authorized question management are planned. Medium and Hard already show the question and surprise markers.
 
 ## Build
 
-```powershell
+```sh
 mvn clean verify
 ```
 
 ## Run
 
-```powershell
+```sh
 java -jar target/ludo-game-1.0-SNAPSHOT.jar
 ```
 
-The JAR manifest `Main-Class` is `Main`. Iteration 1 has no runtime libraries outside the JDK, so a classpath entry is not required.
+The JAR runs on a desktop with Java and includes the game resources.
 
 ## Test
 
-```powershell
+```sh
 mvn test
 ```
 
-Tests use scripted dice so the results do not depend on chance. See `docs/ITERATION1_TEST_REPORT.md`.
-
-## Git branches
-
-Work is on feature branches. `integration/iteration-1` combines them. `main` was not created or updated, and this work was not pushed.
-
-| Branch | Role |
-| --- | --- |
-| `feature/project-setup` | Maven project and MVC skeleton |
-| `feature/home-screen` | Home screen, from project setup |
-| `feature/game-setup` | Player setup and validation, from project setup |
-| `feature/easy-board` | Easy board. Merges `feature/game-setup` first, because the board needs players and pieces |
-| `feature/dice-movement` | Dice, castle exit, movement, and turns. Merges `feature/easy-board` first, because movement follows the Easy routes |
-| `integration/iteration-1` | Home, setup, board, and movement together |
-
-## Board assumption
-
-The course text asks for a normal Easy board: 52 shared squares, then 6 home squares per colour. The course figures were not in this repository, so `Model.BoardGeometry` uses a conventional 15 by 15 cross. Red starts at the bottom left, then Green, Yellow, and Blue, clockwise. Check those coordinates against the SRS figures if they are added to the repository later.
+See the [Iteration 2 test report](docs/ITERATION2_TEST_REPORT.md) and [architecture notes](docs/ARCHITECTURE.md). The [Iteration 1 test report](docs/ITERATION1_TEST_REPORT.md) records the earlier Easy release.

@@ -58,7 +58,7 @@ public final class BoardGeometry {
             PlayerColor.BLUE, new GridPoint(9, 9)
     );
 
-    private static final BoardGeometry EASY = createEasy();
+    private static final BoardGeometry EASY_REFERENCE = createEasyReference();
 
     private final Difficulty difficulty;
     private final int gridSize;
@@ -114,21 +114,29 @@ public final class BoardGeometry {
 
     static BoardGeometry forDifficulty(Difficulty difficulty, Random random) {
         return switch (difficulty) {
-            case EASY -> EASY;
+            case EASY -> {
+                BoardGeometry board = createEasyLayout();
+                board.placeSpecialSquares(random);
+                yield board;
+            }
             case MEDIUM -> new MediumBoardLayout().build(random);
             case HARD -> new HardBoardLayout().build(random);
         };
     }
 
-    private static BoardGeometry createEasy() {
+    private static BoardGeometry createEasyLayout() {
         Map<PlayerColor, GridPoint> starts = new EnumMap<>(PlayerColor.class);
         Map<PlayerColor, List<GridPoint>> arrows = new EnumMap<>(PlayerColor.class);
         for (PlayerColor color : PlayerColor.values()) {
             starts.put(color, TRACK.get(color.getStartIndex()));
             arrows.put(color, List.of(TRACK.get(arrowIndex(color))));
         }
-        BoardGeometry board = new BoardGeometry(Difficulty.EASY, GRID_SIZE, List.of(TRACK), starts, arrows,
+        return new BoardGeometry(Difficulty.EASY, GRID_SIZE, List.of(TRACK), starts, arrows,
                 HOME_LANES, CASTLE_SLOTS, YARD_ORIGINS);
+    }
+
+    private static BoardGeometry createEasyReference() {
+        BoardGeometry board = createEasyLayout();
         for (int index = 0; index < TRACK.size(); index++) {
             if (starColor(index) != null) {
                 board.specialSquares.put(index, SpecialSquare.STAR);
@@ -148,18 +156,24 @@ public final class BoardGeometry {
 
         Collections.shuffle(available, random);
 
-        int starCount = difficulty == Difficulty.HARD ? 12 : 8;
-        int countPerType = difficulty == Difficulty.HARD ? 3 : 2;
+        int starCount = switch (difficulty) {
+            case EASY -> 4;
+            case MEDIUM -> 8;
+            case HARD -> 12;
+        };
 
         List<SpecialSquare> required = new ArrayList<>(
                 Collections.nCopies(starCount, SpecialSquare.STAR));
 
-        for (SpecialSquare square : List.of(
-                SpecialSquare.EASY_QUESTION,
-                SpecialSquare.MEDIUM_QUESTION,
-                SpecialSquare.HARD_QUESTION,
-                SpecialSquare.SURPRISE)) {
-            required.addAll(Collections.nCopies(countPerType, square));
+        if (difficulty != Difficulty.EASY) {
+            int countPerType = difficulty == Difficulty.HARD ? 3 : 2;
+            for (SpecialSquare square : List.of(
+                    SpecialSquare.EASY_QUESTION,
+                    SpecialSquare.MEDIUM_QUESTION,
+                    SpecialSquare.HARD_QUESTION,
+                    SpecialSquare.SURPRISE)) {
+                required.addAll(Collections.nCopies(countPerType, square));
+            }
         }
 
         for (int i = 0; i < required.size(); i++) {
@@ -207,8 +221,7 @@ public final class BoardGeometry {
         SpecialSquare square = getSpecialSquare(trackIndex);
         return square == SpecialSquare.STAR
                 || square == SpecialSquare.SURPRISE
-                || (difficulty != Difficulty.EASY
-                    && starts.containsKey(trackIndex));
+                || starts.containsKey(trackIndex);
     }
 
     int getTrackIndex(PlayerColor color, int progress) {
@@ -229,9 +242,9 @@ public final class BoardGeometry {
         STAR, EASY_QUESTION, MEDIUM_QUESTION, HARD_QUESTION, SURPRISE
     }
 
-    // The original static accessors describe the Iteration 1 Easy board.
+    // Static accessors describe the fixed Easy reference layout used outside matches.
     public static BoardGeometry easy() {
-        return EASY;
+        return EASY_REFERENCE;
     }
 
     public static List<GridPoint> track() {
@@ -272,9 +285,9 @@ public final class BoardGeometry {
         return null;
     }
 
-    /** Only star squares protect pieces; the # start markers do not. */
+    /** Returns protection on the fixed Easy reference layout. */
     public static boolean isProtected(int trackIndex) {
-        return starColor(trackIndex) != null;
+        return EASY_REFERENCE.isProtectedSquare(trackIndex);
     }
 
     public static PlayerColor arrowColor(int trackIndex) {
