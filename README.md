@@ -60,6 +60,37 @@ java -jar target/ludo-game-1.0-SNAPSHOT.jar
 
 The JAR runs on a desktop with Java and includes the game resources.
 
+The speaker button beside **Back to Home** opens the sound and animation settings. It includes master mute, separate sound and music volume controls, animation speed, reduced motion, and movement previews. Settings are saved locally. Background music is off by default.
+
+The sound cues and the instrumental loop in `src/main/resources/audio` were synthesized for this project. The game-over cue also mixes three CC0 crowd recordings, documented in [the packaged audio credits](src/main/resources/audio/victory-credits.txt). The results celebration uses the sound-effects volume and follows the mute and reduced-motion settings.
+
+## Developer effects preview
+
+Build the game, then run this PowerShell command from the project directory.
+
+```powershell
+java -jar .\target\ludo-game-1.0-SNAPSHOT.jar --preview-effects
+```
+
+The preview opens directly on the regular results screen with four sample players, a completed match, and the full victory celebration. Press **F5** or choose **Preview → Replay current effect** to replay the selected sample. The preview starts with sound and motion enabled. Its settings and matches are held in memory. **Back to Home** closes the preview.
+
+| Preview menu | What it plays |
+| --- | --- |
+| **Results and victory → Game Over celebration** | Full results celebration with synchronized sound |
+| **Results and victory → Winner crown and banner** | Congratulations banner, golden name glow, and winner crown |
+| **Results and victory → Falling confetti only** | Colored, rotating confetti |
+| **Results and victory → Golden sparkles and fireworks only** | Golden sparks and firework bursts |
+| **Results and victory → Victory sound only** | Crowd shout, cheers, applause, poppers, and fanfare |
+| **Board and dice → Dice roll and sound** | A Regular 6 and a Boost roll |
+| **Board and dice → Movable-piece glow and path preview** | Hover over any highlighted piece to see its legal route |
+| **Board and dice → Piece movement and sound** | Six steps on the track with the per-step sound and trail |
+| **Board and dice → Capture** | An opponent pawn returns to its castle |
+| **Board and dice → Double block formed / Double block removed** | Separate stack formation and removal scenarios |
+| **Board and dice → Correct answer / Incorrect answer** | Separate automatic answers using the existing question bank and reward or penalty |
+| **Board and dice → Surprise square bonus roll / Surprise square return to castle** | Separate positive and negative surprise outcomes |
+| **Board and dice → Final home arrival** | One pawn reaches home without ending the match |
+| **Board and dice → Player finishes all four pieces** | The on-board crown and winner cue without ending the match |
+
 ## Test
 
 ```sh

@@ -23,6 +23,8 @@ public final class DiceFacePanel extends JPanel {
     };
 
     private int value;
+    private double tilt;
+    private double lift;
 
     public DiceFacePanel() {
         setPreferredSize(new Dimension(84, 84));
@@ -36,11 +38,19 @@ public final class DiceFacePanel extends JPanel {
         repaint();
     }
 
+    void setPose(double tilt, double lift) {
+        this.tilt = tilt;
+        this.lift = lift;
+        repaint();
+    }
+
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.translate(0, -lift);
+        g2.rotate(tilt, getWidth() / 2.0, getHeight() / 2.0);
         int size = Math.min(getWidth(), getHeight()) - 8;
         int x = (getWidth() - size) / 2;
         int y = (getHeight() - size) / 2;

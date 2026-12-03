@@ -1,5 +1,7 @@
 package Model;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -45,7 +47,22 @@ public final class MovementRules {
     }
 
     /** A missing candidate means the piece cannot move. */
-    record Move(int destination, boolean full) { }
+    record Move(int destination, boolean full) {
+        /** Castle slot or starting square, followed by every entered route square. */
+        List<GridPoint> path(Piece piece) {
+            BoardGeometry geometry = piece.getOwner().getBoardGeometry();
+            PlayerColor color = piece.getOwner().getColor();
+            List<GridPoint> path = new ArrayList<>();
+            path.add(BoardGeometry.cellFor(piece));
+            int start = piece.getProgress();
+            int direction = Integer.compare(destination, start);
+            for (int progress = start; progress != destination;) {
+                progress += direction;
+                path.add(geometry.routeCell(color, progress));
+            }
+            return List.copyOf(path);
+        }
+    }
 
     /** Evaluates signed movement along the existing route without changing the piece. */
     static Move evaluate(Piece piece, int regularValue, int steps, Set<GridPoint> opponentBlocks) {
