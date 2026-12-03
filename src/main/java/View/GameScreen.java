@@ -3,6 +3,8 @@ package View;
 
 import Model.BoardGeometry;
 import Model.DiceRoll;
+import Model.GameplayEvent;
+import Model.GridPoint;
 import Model.Piece;
 import Model.Player;
 import Model.PlayerColor;
@@ -16,9 +18,29 @@ import java.awt.image.BufferedImage;
 import java.net.URL;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
 public final class GameScreen extends JPanel {
+    public enum SquareEffect { RING, SPARKS, SHIELD, CROWN }
+
+    public enum CelebrationMode {
+        FULL(true, true, true, true), WINNER(true, false, false, false),
+        CONFETTI(false, true, false, false), FIREWORKS(false, false, true, false),
+        AUDIO_ONLY(false, false, false, true);
+
+        final boolean winner;
+        final boolean confetti;
+        final boolean fireworks;
+        final boolean audio;
+
+        CelebrationMode(boolean winner, boolean confetti, boolean fireworks, boolean audio) {
+            this.winner = winner;
+            this.confetti = confetti;
+            this.fireworks = fireworks;
+            this.audio = audio;
+        }
+    }
 
     private static final Color DARK = new Color(23, 9, 39);
     private static final Color PURPLE = new Color(57, 20, 76);
@@ -27,6 +49,12 @@ public final class GameScreen extends JPanel {
     private static final Color SOFT = new Color(225, 205, 230);
 
     private final BoardPanel board;
+    private final EffectSettings settings;
+    private final AudioManager audio;
+    private final EffectControls effectControls;
+    private final EffectsTimeline timeline = new EffectsTimeline();
+    private final GameFeedback feedback = new GameFeedback();
+    private final Timer cosmetics = new Timer(32, event -> updateEffects());
 
     private final JLabel turnLabel = new JLabel("Turn 1");
     private final JLabel playerLabel = new JLabel("Player 1");
@@ -45,15 +73,34 @@ public final class GameScreen extends JPanel {
 
     private Player displayedPlayer;
     private boolean finished;
+    private boolean timeFrozen;
+    private boolean presentationStarted;
+    private boolean presentationDeactivated;
+    private boolean tweening;
+    private long playerPulse;
+    private long sixGlow;
     private Runnable onRoll = () -> {};
     private Runnable onLeave = () -> {};
+    private Runnable onDeactivated = () -> {};
+    private ResultsOverlay resultsOverlay;
+
+    private record ResultsOverlay(JLabel emblem, JLabel winner, String name, JViewport rankings, JButton home,
+                                  CelebrationMode mode) { }
 
     public GameScreen(List<Player> players) {
         this(players, BoardGeometry.easy());
     }
 
     public GameScreen(List<Player> players, BoardGeometry boardGeometry) {
+        this(players, boardGeometry, new EffectSettings(), null);
+    }
+
+    public GameScreen(List<Player> players, BoardGeometry boardGeometry, EffectSettings settings, AudioManager audio) {
+        this.settings = settings;
+        this.audio = audio;
         board = new BoardPanel(boardGeometry);
+        board.setPreferences(settings.get());
+        effectControls = new EffectControls(settings, this::applySettings);
         String multiplierName = boardGeometry.getDifficulty().getMultiplierDieName();
         multiplierDice = multiplierName == null ? null : new DiceDisplay(multiplierName);
         setLayout(new BorderLayout());
@@ -199,6 +246,7 @@ public final class GameScreen extends JPanel {
         JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
         backRow.setOpaque(false);
         backRow.add(leaveButton);
+        backRow.add(effectControls);
 
         JPanel boardWithBack = new JPanel(new BorderLayout());
         boardWithBack.setOpaque(false);
@@ -271,10 +319,16 @@ public final class GameScreen extends JPanel {
         }
 
         private void setValue(int value, String displayName) {
+            face.setPose(0, 0);
             face.setValue(value);
             String text = value == 0 ? name : displayName + ": " + value;
             label.setText(text);
             face.getAccessibleContext().setAccessibleName(text);
+        }
+
+        private void animate(int faceValue, double tilt, double lift) {
+            face.setValue(faceValue);
+            face.setPose(tilt, lift);
         }
     }
 
@@ -609,6 +663,81 @@ public final class GameScreen extends JPanel {
         g.dispose();
     }
 
+    @Override
+    protected void paintChildren(Graphics graphics) {
+        if (finished) {
+            paintResults(graphics);
+            return;
+        }
+        super.paintChildren(graphics);
+        Graphics2D g = quality(graphics);
+        boolean reduced = settings.get().reducedMotion();
+        if (effectControls.getParent() != null) {
+            Point anchor = SwingUtilities.convertPoint(effectControls, effectControls.getWidth() + 10, 2, this);
+            int right = SwingUtilities.convertPoint(board, board.getWidth(), 0, this).x;
+            feedback.paintNotice(g, new Rectangle(anchor.x, anchor.y, right - anchor.x - 10, 29), reduced);
+            Point turnNotice = SwingUtilities.convertPoint(message, 0, message.getHeight() + 6, this);
+            int available = getHeight() - turnNotice.y - getInsets().bottom - 10;
+            feedback.paintTurn(g, new Rectangle(turnNotice.x, turnNotice.y, message.getWidth(), Math.min(27, available)), reduced);
+            paintIndicator(g, colorChip, playerPulse, 1_150_000_000L, 4, reduced);
+            paintIndicator(g, regularDice.face, sixGlow, 700_000_000L, 2, reduced);
+        }
+        g.dispose();
+    }
+
+    private void paintResults(Graphics graphics) {
+        VictoryCelebration celebration = feedback.celebration();
+        if (celebration == null || resultsOverlay == null || resultsOverlay.emblem().getWidth() == 0) {
+            super.paintChildren(graphics);
+            return;
+        }
+        long now = System.nanoTime();
+        boolean reduced = settings.get().reducedMotion();
+        CelebrationMode mode = resultsOverlay.mode();
+        Graphics2D g = quality(graphics);
+        VictoryCelebration.WinnerName winner = winnerName(resultsOverlay);
+        if (mode.winner) celebration.paintWinnerGlow(g, winner, reduced, now);
+        super.paintChildren(graphics);
+
+        Rectangle emblem = resultBounds(resultsOverlay.emblem());
+        Rectangle home = resultBounds(resultsOverlay.home());
+        int protectedWidth = Math.min(480, getWidth());
+        int contentTop = Math.max(0, emblem.y - 65);
+        Rectangle content = new Rectangle((getWidth() - protectedWidth) / 2, contentTop, protectedWidth,
+                home.y + home.height + 15 - contentTop);
+        celebration.paint(g, new Rectangle(0, 0, getWidth(), getHeight()), content, emblem, winner, reduced, now, mode);
+        g.dispose();
+    }
+
+    private VictoryCelebration.WinnerName winnerName(ResultsOverlay results) {
+        JLabel row = results.winner();
+        FontMetrics font = row.getFontMetrics(row.getFont());
+        Rectangle text = new Rectangle();
+        SwingUtilities.layoutCompoundLabel(row, font, row.getText(), null, row.getVerticalAlignment(),
+                row.getHorizontalAlignment(), row.getVerticalTextPosition(), row.getHorizontalTextPosition(),
+                SwingUtilities.calculateInnerArea(row, null), new Rectangle(), text, row.getIconTextGap());
+        Point origin = SwingUtilities.convertPoint(row, text.x + font.stringWidth("1.  "), text.y, this);
+        Rectangle viewport = resultBounds(results.rankings());
+        Rectangle name = new Rectangle(origin.x, origin.y, font.stringWidth(results.name()), text.height);
+        return new VictoryCelebration.WinnerName(results.name(), row.getFont(), origin.x, origin.y + font.getAscent(),
+                viewport.intersection(name), viewport);
+    }
+
+    private Rectangle resultBounds(JComponent component) {
+        return SwingUtilities.convertRectangle(component.getParent(), component.getBounds(), this);
+    }
+
+    private void paintIndicator(Graphics2D g, JComponent component, long start, long duration, int padding, boolean reduced) {
+        double age = (System.nanoTime() - start) / (double) duration;
+        if (start == 0 || age >= 1 || component.getParent() == null) return;
+        double intensity = reduced ? .65 : (1 - age) * (.65 + .35 * Math.cos(age * Math.PI * 3));
+        Point origin = SwingUtilities.convertPoint(component, 0, 0, this);
+        g.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, (int) (235 * intensity)));
+        g.setStroke(new BasicStroke(2.2f));
+        g.draw(BoardEffects.outline(origin.x - padding, origin.y - padding, component.getWidth() + padding * 2,
+                component.getHeight() + padding * 2, 12));
+    }
+
     // Public API: preserved for the existing controller.
 
     public void setTurnNumber(int turnNumber) {
@@ -621,6 +750,7 @@ public final class GameScreen extends JPanel {
         if (displayedPlayer != player) {
             setDiceRoll(null);
             displayedPlayer = player;
+            board.activateCastle(player.getColor());
         }
 
         playerLabel.setText(player.getName());
@@ -672,6 +802,11 @@ public final class GameScreen extends JPanel {
 
     public void setHighlights(List<Piece> pieces) {
         board.setHighlights(pieces);
+        startCosmetics();
+    }
+
+    public void setLegalPaths(Map<Piece, List<GridPoint>> paths) {
+        board.setPaths(paths);
     }
 
     public void refreshBoard() {
@@ -691,10 +826,199 @@ public final class GameScreen extends JPanel {
         this.onLeave = onLeave == null ? () -> {} : onLeave;
     }
 
-    public void showResults(List<Player> rankings) {
-        finished = true;
+    public void setOnDeactivated(Runnable onDeactivated) {
+        this.onDeactivated = onDeactivated;
+    }
+
+    public void startMatchPresentation() {
+        startMatchPresentation(true);
+    }
+
+    public void startMatchPresentation(boolean playStartCue) {
+        presentationStarted = true;
+        if (audio != null) audio.startMatch();
+        if (playStartCue) sound(AudioManager.Sound.START);
+    }
+
+    public void sound(AudioManager.Sound sound) {
+        if (audio != null && isShowing()) audio.play(sound);
+    }
+
+    public void announceTurn(Player player) {
+        playerPulse = System.nanoTime();
+        if (isShowing()) {
+            feedback.announceTurn("Your turn! " + player.getName());
+            startCosmetics();
+        }
+    }
+
+    public void notifyPlayer(String text, Color color) {
+        if (!isShowing() || text.isEmpty()) return;
+        feedback.notify(text, color);
+        startCosmetics();
+    }
+
+    public void notifyAchievement(String text, Color color) {
+        if (!isShowing()) return;
+        feedback.prioritize(text, color);
+        startCosmetics();
+    }
+
+    public void flashSquare(GridPoint square, Color color, SquareEffect effect, int milliseconds) {
+        if (!isShowing()) return;
+        board.flash(square, color, effect, milliseconds);
+        startCosmetics();
+    }
+
+    public void playRoll(DiceRoll roll, String multiplierName, Runnable completion) {
+        movementResult.setText(" ");
+        boolean boost = "Boost".equals(multiplierName);
+        boolean animated = motionEnabled();
+        tweening = animated;
+        timeline.play(animated ? scaled(620) : 0, progress -> {
+            if (!animated || progress == 1) return;
+            double strength = 1 - progress;
+            int frame = (int) (progress * 12);
+            double phase = progress * Math.PI * 8;
+            regularDice.animate(1 + (frame * 5 + 2) % 6, Math.sin(phase) * strength * .145,
+                    Math.abs(Math.sin(phase)) * strength * 4);
+            if (multiplierDice != null && roll.hasMultiplier()) {
+                multiplierDice.animate(1 + (frame * 5 + 1) % (boost ? 3 : 6), -Math.sin(phase) * strength * .13,
+                        Math.abs(Math.sin(phase + .7)) * strength * 3.5);
+            }
+        }, () -> {
+            tweening = false;
+            setDiceRoll(roll, multiplierName);
+            if (roll.regularValue() == 6) {
+                sixGlow = System.nanoTime();
+                startCosmetics();
+            }
+            completion.run();
+        });
+    }
+
+    public void beginMovement() {
+        board.beginSequence();
+    }
+
+    public void endMovement() {
+        board.endSequence();
+    }
+
+    public void playMotion(GameplayEvent.Motion motion, Consumer<GridPoint> onStep, Runnable completion) {
+        List<GridPoint> path = motion.path();
+        int steps = path.size() - 1;
+        boolean walking = motion.travel() == GameplayEvent.Travel.ROUTE;
+        int milliseconds = walking ? steps * Math.max(72, Math.min(148, 2050 / steps)) : 340;
+        if (!motionEnabled()) {
+            GridPoint destination = path.get(steps);
+            board.arrive(motion.piece(), destination);
+            if (walking) onStep.accept(destination);
+            completion.run();
+            return;
+        }
+        int[] arrived = {0};
+        tweening = true;
+        timeline.play(scaled(milliseconds), progress -> {
+            double travel = progress * steps;
+            int completed = Math.min(steps, (int) travel);
+            while (arrived[0] < completed) {
+                GridPoint entered = path.get(++arrived[0]);
+                board.arrive(motion.piece(), entered);
+                if (walking && (!settings.get().reducedMotion() || arrived[0] == steps)) onStep.accept(entered);
+            }
+            if (completed < steps) {
+                board.setPawnFrame(new BoardEffects.Pawn(motion.piece(), path.get(completed), path.get(completed + 1),
+                        travel - completed, !walking));
+            }
+        }, () -> {
+            tweening = false;
+            completion.run();
+        });
+    }
+
+    public void waitForPresentation(int milliseconds, Runnable completion) {
+        timeline.play(milliseconds, progress -> {}, completion);
+    }
+
+    public boolean motionEnabled() {
+        return isShowing() && !settings.get().reducedMotion();
+    }
+
+    public int scaled(int milliseconds) {
+        return milliseconds * 100 / settings.get().speed();
+    }
+
+    public void pausePresentation() {
+        timeline.pause();
+    }
+
+    public void resumePresentation() {
+        timeline.resume();
+    }
+
+    public void freezeTime() {
+        if (timeFrozen) return;
         updateClock();
+        timeFrozen = true;
         clock.stop();
+    }
+
+    private void applySettings() {
+        board.setPreferences(settings.get());
+        if (audio != null) audio.settingsChanged();
+        if (tweening && settings.get().reducedMotion()) {
+            SwingUtilities.invokeLater(() -> {
+                if (!presentationDeactivated && tweening && settings.get().reducedMotion()) timeline.finish();
+            });
+        }
+        startCosmetics();
+    }
+
+    private void startCosmetics() {
+        if (isShowing() && !cosmetics.isRunning()) cosmetics.start();
+    }
+
+    private void updateEffects() {
+        long now = System.nanoTime();
+        boolean boardNeedsUpdate = !finished && board.tick(now);
+        boolean overlayNeedsUpdate = feedback.tick(now);
+        if (playerPulse != 0 || sixGlow != 0) {
+            overlayNeedsUpdate = true;
+            if (now - playerPulse >= 1_150_000_000L) playerPulse = 0;
+            if (now - sixGlow >= 700_000_000L) sixGlow = 0;
+        }
+        if (overlayNeedsUpdate) repaint();
+        if (!boardNeedsUpdate && !overlayNeedsUpdate) cosmetics.stop();
+    }
+
+    private void deactivatePresentation() {
+        if (presentationDeactivated) return;
+        presentationDeactivated = true;
+        timeline.cancel();
+        cosmetics.stop();
+        board.cancelEffects();
+        feedback.clear();
+        resultsOverlay = null;
+        playerPulse = 0;
+        sixGlow = 0;
+        if (audio != null) audio.leaveMatch();
+        onDeactivated.run();
+    }
+
+    public void showResults(List<Player> rankings) {
+        freezeTime();
+        showResults(rankings, timeLabel.getText(), CelebrationMode.FULL);
+    }
+
+    public void showResults(List<Player> rankings, long elapsedSeconds, CelebrationMode mode) {
+        showResults(rankings, formatElapsed(elapsedSeconds), mode);
+    }
+
+    private void showResults(List<Player> rankings, String elapsedTime, CelebrationMode mode) {
+        if (finished || presentationDeactivated) return;
+        finished = true;
+        freezeTime();
         setRollEnabled(false);
         setHighlights(List.of());
         board.setOnPieceSelected(piece -> {});
@@ -712,7 +1036,7 @@ public final class GameScreen extends JPanel {
         center(title);
         results.add(title);
         results.add(Box.createVerticalStrut(18));
-        JLabel elapsed = caption("Elapsed Time: " + timeLabel.getText());
+        JLabel elapsed = caption("Elapsed Time: " + elapsedTime);
         results.add(elapsed);
         results.add(Box.createVerticalStrut(24));
 
@@ -722,6 +1046,7 @@ public final class GameScreen extends JPanel {
         rowConstraints.gridwidth = GridBagConstraints.REMAINDER;
         rowConstraints.anchor = GridBagConstraints.WEST;
         rowConstraints.insets = new Insets(0, 0, 16, 0);
+        JLabel winnerRow = null;
         for (int index = 0; index < rankings.size(); index++) {
             Player player = rankings.get(index);
             JLabel row = new JLabel((index + 1) + ".  " + player.getName()
@@ -729,6 +1054,7 @@ public final class GameScreen extends JPanel {
                     + (player.isFinished() ? " — Finished" : " — Remaining player"));
             row.setFont(new Font("SansSerif", Font.BOLD, 21));
             row.setForeground(index == 0 ? LIGHT_GOLD : SOFT);
+            if (index == 0) winnerRow = row;
             rankingRows.add(row, rowConstraints);
         }
 
@@ -758,6 +1084,15 @@ public final class GameScreen extends JPanel {
         resultsConstraints.weightx = 1;
         resultsConstraints.fill = GridBagConstraints.HORIZONTAL;
         add(results, resultsConstraints);
+        feedback.clear();
+        if (isShowing() && winnerRow != null && mode != CelebrationMode.AUDIO_ONLY) {
+            Player winner = rankings.get(0);
+            resultsOverlay = new ResultsOverlay(rabbit, winnerRow, winner.getName(), rankingScroll.getViewport(), home, mode);
+            feedback.celebrate(System.nanoTime(), winner.getColor());
+            if (!settings.get().reducedMotion()) cosmetics.setDelay(16);
+            startCosmetics();
+        }
+        if (audio != null) audio.finishMatch(mode.audio);
         revalidate();
         repaint();
     }
@@ -765,22 +1100,32 @@ public final class GameScreen extends JPanel {
     private void updateClock() {
         long seconds = Math.max(0,
                 (System.currentTimeMillis() - startedAt) / 1000);
-        timeLabel.setText(String.format(
-                "%02d:%02d", seconds / 60, seconds % 60));
+        timeLabel.setText(formatElapsed(seconds));
+    }
+
+    private static String formatElapsed(long seconds) {
+        return String.format("%02d:%02d", seconds / 60, seconds % 60);
     }
 
     @Override
     public void setVisible(boolean visible) {
+        boolean deactivating = !visible && isVisible() && (presentationStarted || getParent() == null);
         super.setVisible(visible);
         if (clock != null) {
-            if (visible && !finished) clock.start();
-            else clock.stop();
+            if (visible && !finished && !timeFrozen) clock.start();
+            else {
+                clock.stop();
+                if (deactivating) deactivatePresentation();
+            }
         }
     }
 
     @Override
     public void removeNotify() {
-        if (clock != null) clock.stop();
+        if (clock != null) {
+            clock.stop();
+            deactivatePresentation();
+        }
         super.removeNotify();
     }
 }

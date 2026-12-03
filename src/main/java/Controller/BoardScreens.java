@@ -4,6 +4,7 @@ package Controller;
 import Model.Game;
 import Model.GameConfig;
 import View.GameScreen;
+import View.RoyalLeaveDialog;
 
 import javax.swing.*;
 import javax.swing.border.LineBorder;
@@ -24,18 +25,13 @@ public final class BoardScreens {
 
     private static void open(AppController app, GameConfig config) {
         Game game = Game.start(config);
-        GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry());
-
-        new GameplayController(game, screen);
-
-        screen.setOnLeave(() -> {
-    if (game.isOver() || View.RoyalLeaveDialog.confirm(app.getFrame())) {
-        app.show(ScreenId.HOME);
-    }
-});
+        GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry(), app.effectSettings(), app.audio());
+        GameplayController gameplay = new GameplayController(game, screen);
+        screen.setOnLeave(() -> gameplay.requestLeave(() -> RoyalLeaveDialog.confirm(screen), () -> app.show(ScreenId.HOME)));
 
         app.register(ScreenId.BOARD, screen);
         app.show(ScreenId.BOARD);
+        gameplay.startPresentation();
     }
 
     private static boolean confirmLeave(JFrame owner) {

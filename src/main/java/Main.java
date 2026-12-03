@@ -1,4 +1,5 @@
 import Controller.AppController;
+import Controller.EffectsPreview;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -11,7 +12,11 @@ public class Main {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             installLookAndFeel();
-            AppController.launch();
+            if (args.length == 1 && "--preview-effects".equals(args[0])) {
+                EffectsPreview.launch();
+            } else {
+                AppController.launch();
+            }
         });
     }
 

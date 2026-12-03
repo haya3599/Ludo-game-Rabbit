@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import static Model.GameplayEvent.Travel.*;
+import static Model.GameplayEvent.Type.*;
+
 /**
  * Game state and turn order. Players act in the order they were added.
  * Regular sixes can grant another roll. The third consecutive six is canceled.
@@ -26,6 +29,7 @@ public final class Game {
     private final List<Player> finishOrder = new ArrayList<>();
     private final Set<Player> skipNextTurn = new HashSet<>();
     private final Deque<SuspendedRoll> suspendedRolls = new ArrayDeque<>();
+    private final List<GameplayEvent> actionEvents = new ArrayList<>();
     private boolean over;
     private int scheduledIndex;
     private Player currentPlayer;
@@ -128,6 +132,15 @@ public final class Game {
         return over;
     }
 
+    public boolean isExtraRollReady() {
+        return !over && !isMovePending() && (extraUltraBoostRoll || consecutiveSixes > 0);
+    }
+
+    /** The latest command's events, in the order in which gameplay resolved them. */
+    public List<GameplayEvent> getActionEvents() {
+        return List.copyOf(actionEvents);
+    }
+
     /** Finish order followed by the remaining player once the game ends. */
     public List<Player> getRankings() {
         List<Player> rankings = new ArrayList<>(finishOrder);
@@ -140,6 +153,7 @@ public final class Game {
     }
 
     public RollOutcome roll() {
+        actionEvents.clear();
         if (over) {
             return RollOutcome.rejected("The game has ended.");
         }
@@ -155,7 +169,9 @@ public final class Game {
         lastDiceRoll = new DiceRoll(regularValue, multiplierValue);
         consecutiveSixes = regularValue == 6 ? consecutiveSixes + 1 : 0;
         if (consecutiveSixes == 3) {
-            return passTurn("Third consecutive six. This roll is canceled.");
+            advanceTurn();
+            return RollOutcome.canceled(lastDiceRoll,
+                    "Third consecutive six. This roll is canceled. Turn passes to " + currentPlayer.getName() + ".");
         }
 
         if (legalMoves(lastDiceRoll).isEmpty()) {
@@ -169,6 +185,7 @@ public final class Game {
     }
 
     public ActionResult move(Piece piece) {
+        actionEvents.clear();
         if (over) {
             return ActionResult.GAME_OVER;
         }
@@ -191,7 +208,7 @@ public final class Game {
 
         movePending = false;
         moveMessage = "";
-        placeAndCapture(piece, move.destination());
+        placeOnRoute(piece, move);
         resolveLanding(piece);
         finishMoveIfResolved();
         return ActionResult.OK;
@@ -214,10 +231,12 @@ public final class Game {
     private void askQuestion(Piece piece, Difficulty difficulty) {
         pendingQuestion = QuestionBank.pick(difficulty, eventRandom);
         questionedPiece = piece;
+        cue(QUESTION, BoardGeometry.cellFor(piece), "");
     }
 
     /** Submit a choice index, or -1 when the question is dismissed. */
     public ActionResult answerQuestion(int choice) {
+        actionEvents.clear();
         if (pendingQuestion == null || choice < -1 || choice >= pendingQuestion.getChoices().size()) {
             return ActionResult.INVALID_ANSWER;
         }
@@ -226,6 +245,8 @@ public final class Game {
         Piece piece = questionedPiece;
         pendingQuestion = null;
         questionedPiece = null;
+        cue(correct ? CORRECT : INCORRECT, BoardGeometry.cellFor(piece),
+                correct ? "Correct answer!" : "Incorrect answer!");
         moveByEffect(piece, correct ? steps : -steps, correct ? "Correct answer." : "Incorrect or skipped answer.");
         finishMoveIfResolved();
         return ActionResult.OK;
@@ -234,10 +255,13 @@ public final class Game {
     private void applySurprise(Piece piece, SurpriseEffect effect) {
         Player recipient = piece.getOwner();
         String name = recipient.getName();
+        GridPoint square = BoardGeometry.cellFor(piece);
         switch (effect) {
             case FINAL_HOME -> {
-                placeAndCapture(piece, piece.maxProgress());
                 moveMessage = "Surprise! " + name + " sent a piece to final home.";
+                cue(SURPRISE_POSITIVE, square, moveMessage);
+                GridPoint home = boardGeometry.routeCell(recipient.getColor(), piece.maxProgress());
+                placeAndCapture(piece, piece.maxProgress(), TELEPORT, List.of(square, home));
             }
             case MOVE_OPPONENT_BACK -> {
                 surpriseTargets = players.stream()
@@ -247,19 +271,27 @@ public final class Game {
                         .toList();
                 moveMessage = surpriseTargets.isEmpty() ? "Surprise! No opponent piece can retreat."
                         : "Surprise! " + name + ", choose a highlighted opponent piece.";
+                cue(SURPRISE_POSITIVE, square, moveMessage);
             }
             case RETURN_TO_CASTLE -> {
-                piece.returnToCastle();
                 moveMessage = "Surprise! " + name + " sent a piece back to its castle.";
+                cue(SURPRISE_NEGATIVE, square, moveMessage);
+                returnToCastle(piece, TELEPORT);
             }
-            case MOVE_BACK_THREE -> moveByEffect(piece, -3, "Surprise! " + name + ".");
+            case MOVE_BACK_THREE -> {
+                int cueIndex = actionEvents.size();
+                String outcome = moveByEffect(piece, -3, "Surprise! " + name + ".");
+                actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, square, outcome));
+            }
             case SKIP_NEXT_TURN -> {
                 skipNextTurn.add(recipient);
                 moveMessage = "Surprise! " + name + " will skip their next turn.";
+                cue(SURPRISE_NEGATIVE, square, moveMessage);
             }
             case EXTRA_ULTRABOOST -> {
                 bonusRecipient = recipient;
                 moveMessage = "Surprise! " + name + ", roll with Regular and UltraBoost.";
+                cue(SURPRISE_POSITIVE, square, moveMessage);
             }
         }
     }
@@ -268,22 +300,27 @@ public final class Game {
         if (piece == null || !surpriseTargets.contains(piece)) return ActionResult.CHOOSE_OPPONENT_PIECE;
         int value = regularDie.roll();
         surpriseTargets = List.of();
-        moveByEffect(piece, -((value + 1) / 2), "Surprise roll: " + value + ".");
+        int cueIndex = actionEvents.size();
+        GridPoint origin = BoardGeometry.cellFor(piece);
+        String outcome = moveByEffect(piece, -((value + 1) / 2), "Surprise roll: " + value + ".");
+        actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, origin, outcome));
         finishMoveIfResolved();
         return ActionResult.OK;
     }
 
     /** Effect movement follows the same landing rules as a dice move. */
-    private void moveByEffect(Piece piece, int steps, String message) {
+    private String moveByEffect(Piece piece, int steps, String message) {
         int start = piece.getProgress();
         MovementRules.Move move = MovementRules.evaluate(piece, 1, steps, opponentBlocks(piece.getOwner()));
         if (move == null) {
             moveMessage = movementMessage(message, 0);
-            return;
+            return moveMessage;
         }
-        placeAndCapture(piece, move.destination());
-        moveMessage = movementMessage(message, move.destination() - start);
+        placeOnRoute(piece, move);
+        String outcome = movementMessage(message, move.destination() - start);
+        moveMessage = outcome;
         resolveLanding(piece);
+        return outcome;
     }
 
     private static String movementMessage(String message, int moved) {
@@ -309,13 +346,55 @@ public final class Game {
         }
     }
 
-    private void placeAndCapture(Piece piece, int destination) {
+    private void placeOnRoute(Piece piece, MovementRules.Move move) {
+        placeAndCapture(piece, move.destination(), ROUTE, move.path(piece));
+    }
+
+    private void placeAndCapture(Piece piece, int destination, GameplayEvent.Travel travel, List<GridPoint> path) {
+        PieceLocation previous = piece.getLocation();
+        GridPoint origin = path.get(0);
+        GridPoint landing = path.get(path.size() - 1);
+        boolean wasBlocked = isSharedBlock(piece.getOwner(), origin);
+        boolean alreadyBlocked = isSharedBlock(piece.getOwner(), landing);
+        if (previous == PieceLocation.CASTLE) cue(CASTLE_EXIT, origin, "");
         piece.placeAtProgress(destination);
+        actionEvents.add(new GameplayEvent.Motion(piece, travel, path));
+        cue(LANDING, landing, "");
+        if (wasBlocked && !isSharedBlock(piece.getOwner(), origin)) cue(BLOCK_REMOVED, origin, "Double block removed!");
+        if (!alreadyBlocked && isSharedBlock(piece.getOwner(), landing)) cue(BLOCK_CREATED, landing, "Double block created!");
+        if (piece.getLocation() == PieceLocation.TRACK && boardGeometry.isProtectedSquare(piece.getTrackIndex())) {
+            cue(PROTECTED, landing, "Protected square!");
+        }
         captureOpponent(piece);
+        if (travel == ROUTE && previous != PieceLocation.HOME && piece.getLocation() == PieceLocation.HOME) {
+            cue(HOME_ENTRY, boardGeometry.getHomeLane(piece.getOwner().getColor()).get(0), "");
+        }
+        if (piece.isFinished()) {
+            long count = piece.getOwner().getPieces().stream().filter(Piece::isFinished).count();
+            cue(FINAL_HOME, landing, "Piece reached home! " + count + " of " + Player.PIECE_COUNT + " pieces home.");
+        }
         if (piece.isFinished() && piece.getOwner().isFinished()) {
             finishOrder.add(piece.getOwner());
             over = finishOrder.size() == players.size() - 1;
+            cue(VICTORY, landing, piece.getOwner().getName() + " completed all four pieces!");
         }
+    }
+
+    private void returnToCastle(Piece piece, GameplayEvent.Travel travel) {
+        GridPoint origin = BoardGeometry.cellFor(piece);
+        boolean wasBlocked = isSharedBlock(piece.getOwner(), origin);
+        piece.returnToCastle();
+        actionEvents.add(new GameplayEvent.Motion(piece, travel, List.of(origin, BoardGeometry.cellFor(piece))));
+        if (wasBlocked && !isSharedBlock(piece.getOwner(), origin)) cue(BLOCK_REMOVED, origin, "Double block removed!");
+    }
+
+    private static boolean isSharedBlock(Player owner, GridPoint square) {
+        return owner.getPieces().stream().filter(piece -> piece.getLocation() == PieceLocation.TRACK
+                && square.equals(BoardGeometry.cellFor(piece))).limit(2).count() == 2;
+    }
+
+    private void cue(GameplayEvent.Type type, GridPoint square, String message) {
+        actionEvents.add(new GameplayEvent.Cue(type, square, message));
     }
 
     private void captureOpponent(Piece moved) {
@@ -334,7 +413,7 @@ public final class Game {
             }
         }
         if (opponents.size() == 1) {
-            opponents.get(0).returnToCastle();
+            returnToCastle(opponents.get(0), CAPTURE);
         }
     }
 
@@ -343,6 +422,14 @@ public final class Game {
             return surpriseTargets;
         }
         return List.copyOf(legalMoves(lastDiceRoll).keySet());
+    }
+
+    /** Routes known before the choice. Surprise retreats have a die roll still to come. */
+    public Map<Piece, List<GridPoint>> getLegalPaths() {
+        if (!movePending) return Map.of();
+        Map<Piece, List<GridPoint>> paths = new LinkedHashMap<>();
+        legalMoves(lastDiceRoll).forEach((piece, move) -> paths.put(piece, move.path(piece)));
+        return Map.copyOf(paths);
     }
 
     private Map<Piece, MovementRules.Move> legalMoves(DiceRoll roll) {
