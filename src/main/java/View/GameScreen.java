@@ -54,6 +54,9 @@ public final class GameScreen extends JPanel {
     private final EffectControls effectControls;
     private final EffectsTimeline timeline = new EffectsTimeline();
     private final GameFeedback feedback = new GameFeedback();
+    private final GameOpeningOverlay openingOverlay = new GameOpeningOverlay();
+    private double openingProgress = 1.0;
+    private boolean rollRequestedEnabled = true;
     private final Timer cosmetics = new Timer(32, event -> updateEffects());
 
     private final JLabel turnLabel = new JLabel("Turn 1");
@@ -188,8 +191,11 @@ public final class GameScreen extends JPanel {
         // Action button.
         rollButton.setFont(new Font("SansSerif", Font.BOLD, 19));
         fixed(rollButton, 305, 52);
-        rollButton.addActionListener(e -> onRoll.run());
-
+        rollButton.addActionListener(e -> {
+            if (openingProgress >= 1.0) {
+                onRoll.run();
+    }
+});
         message.setEditable(false);
         message.setOpaque(false);
         message.setLineWrap(true);
@@ -682,6 +688,12 @@ public final class GameScreen extends JPanel {
             paintIndicator(g, colorChip, playerPulse, 1_150_000_000L, 4, reduced);
             paintIndicator(g, regularDice.face, sixGlow, 700_000_000L, 2, reduced);
         }
+        if (openingProgress < 1.0) {
+        Rectangle openingArea = SwingUtilities.convertRectangle(
+                board.getParent(), board.getBounds(), this);
+
+        openingOverlay.paint(g, openingArea, openingProgress, reduced);
+    }
         g.dispose();
     }
 
@@ -797,8 +809,9 @@ public final class GameScreen extends JPanel {
     }
 
     public void setRollEnabled(boolean enabled) {
-        rollButton.setEnabled(enabled);
-    }
+    rollRequestedEnabled = enabled;
+    rollButton.setEnabled(enabled && openingProgress >= 1.0);
+}
 
     public void setHighlights(List<Piece> pieces) {
         board.setHighlights(pieces);
@@ -817,10 +830,13 @@ public final class GameScreen extends JPanel {
         this.onRoll = onRoll == null ? () -> {} : onRoll;
     }
 
-    public void setOnPieceSelected(
-            Consumer<Piece> onPieceSelected) {
-        board.setOnPieceSelected(onPieceSelected);
-    }
+    public void setOnPieceSelected(Consumer<Piece> onPieceSelected) {
+    board.setOnPieceSelected(piece -> {
+        if (openingProgress >= 1.0) {
+            onPieceSelected.accept(piece);
+        }
+    });
+}
 
     public void setOnLeave(Runnable onLeave) {
         this.onLeave = onLeave == null ? () -> {} : onLeave;
@@ -835,10 +851,28 @@ public final class GameScreen extends JPanel {
     }
 
     public void startMatchPresentation(boolean playStartCue) {
-        presentationStarted = true;
-        if (audio != null) audio.startMatch();
-        if (playStartCue) sound(AudioManager.Sound.START);
+    boolean firstStart = !presentationStarted;
+    presentationStarted = true;
+
+    if (audio != null) audio.startMatch();
+    if (playStartCue) sound(AudioManager.Sound.START);
+
+    if (firstStart && playStartCue && isShowing()
+        && !finished && !presentationDeactivated
+        && !settings.get().reducedMotion()) {
+        openingProgress = 0.0;
+        rollButton.setEnabled(false);
+
+        timeline.play(scaled(1300), progress -> {
+            openingProgress = progress;
+            repaint();
+        }, () -> {
+            openingProgress = 1.0;
+            setRollEnabled(rollRequestedEnabled);
+            repaint();
+        });
     }
+}
 
     public void sound(AudioManager.Sound sound) {
         if (audio != null && isShowing()) audio.play(sound);
@@ -996,6 +1030,7 @@ public final class GameScreen extends JPanel {
         if (presentationDeactivated) return;
         presentationDeactivated = true;
         timeline.cancel();
+        openingProgress = 1.0;
         cosmetics.stop();
         board.cancelEffects();
         feedback.clear();
