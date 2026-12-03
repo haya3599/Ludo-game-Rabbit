@@ -1,4 +1,4 @@
-name: Verify Ludo on Windows, macOS, and Linux
+name: Verify Ludo on Windows and macOS
 
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v6
         with:

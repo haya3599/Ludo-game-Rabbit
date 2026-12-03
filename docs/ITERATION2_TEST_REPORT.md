@@ -23,6 +23,6 @@ Maven built `target/ludo-game-1.0-SNAPSHOT.jar`. A desktop smoke test used the p
 
 ## Cross-platform verification
 
-The [GitHub Actions workflow](../.github/workflows/verify.yml) runs the Maven build and headless tests on Windows, macOS, and Ubuntu, then makes the JAR from each successful run available under Artifacts. Results from the GitHub-hosted jobs are pending.
+The [GitHub Actions workflow](../.github/workflows/verify.yml) runs the Maven build and headless tests on Windows and macOS. The JAR from each successful job is available under Artifacts.
 
-Interactive desktop verification has been completed on macOS. To record the equivalent check on Windows and Linux, run `java -jar ludo-game-1.0-SNAPSHOT.jar` from the directory containing the downloaded JAR, select New Game, and confirm that the Easy board opens. Record the operating system and Java version alongside the result.
+Interactive desktop verification has been completed on macOS. To record the equivalent check on Windows, run `java -jar ludo-game-1.0-SNAPSHOT.jar` from the directory containing the downloaded JAR, select New Game, and confirm that the Easy board opens. Record the operating system and Java version alongside the result.
