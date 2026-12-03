@@ -95,6 +95,7 @@ class EffectsIntegrationTest {
     void liveCardLocksRepeatedInputAndCancelsMovementWhenHidden() throws Exception {
         Fixture fixture = new Fixture(new EffectSettings());
         try {
+            awaitUi(fixture.roll::isEnabled);
             SwingUtilities.invokeAndWait(() -> {
                 fixture.roll.doClick(0);
                 fixture.roll.doClick(0);
@@ -155,6 +156,7 @@ class EffectsIntegrationTest {
     void visibleCastleExitReenablesTheExtraRollAfterAnimation() throws Exception {
         Fixture fixture = new Fixture(new EffectSettings());
         try {
+            awaitUi(fixture.roll::isEnabled);
             SwingUtilities.invokeAndWait(() -> fixture.roll.doClick(0));
             awaitUi(() -> find(fixture.screen, JLabel.class, label -> "Regular Dice: 6".equals(label.getText())) != null);
             SwingUtilities.invokeAndWait(() -> {
