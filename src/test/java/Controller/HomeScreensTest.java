@@ -68,7 +68,7 @@ class HomeScreensTest {
     }
 
     @Test
-    void guideShowsRequiredSectionsAndLabelsPlannedRules() throws Exception {
+    void guideShowsRequiredSectionsAndExplainsSpecialSquares() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             String text = guideText(find(new HowToPlayScreen(() -> {}), JEditorPane.class));
             for (String required : List.of(
@@ -89,8 +89,8 @@ class HomeScreensTest {
             }
             assertTrue(text.contains("A Double Block forms when at least two pieces"));
             assertTrue(text.contains("If none of your pieces can make a full move"));
-            assertTrue(text.contains("Planned. Question squares (?)"));
-            assertTrue(text.contains("Planned. Surprise squares"));
+            assertTrue(text.contains("Question squares (?) draw a random question"));
+            assertTrue(text.contains("Surprise squares trigger a random effect"));
         });
     }
 

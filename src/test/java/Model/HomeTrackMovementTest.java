@@ -4,6 +4,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
+import java.util.Random;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -124,6 +125,6 @@ class HomeTrackMovementTest {
     private static Game start(Difficulty difficulty, int regular, int multiplier) {
         GameConfig config = new GameConfig(List.of(new GameConfig.Slot("Noa", PlayerColor.RED),
                 new GameConfig.Slot("Sam", PlayerColor.BLUE)), difficulty);
-        return Game.start(config, Dice.scripted(regular), Dice.scripted(multiplier));
+        return Game.start(config, Dice.scripted(regular), Dice.scripted(multiplier), new Random(1));
     }
 }

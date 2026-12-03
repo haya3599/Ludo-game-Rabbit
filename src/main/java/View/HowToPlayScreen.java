@@ -29,7 +29,6 @@ public final class HowToPlayScreen extends JPanel {
                 body { font-family: SansSerif; font-size: 16px; color: #fff3cf; background-color: #2b1641; }
                 h2 { font-family: Georgia, Serif; font-size: 22px; color: #ffda91; margin-top: 16px; margin-bottom: 6px; }
                 p { margin-top: 0; margin-bottom: 8px; }
-                .status { color: #ffda91; }
                 .formula { color: #ffda91; font-weight: bold; }
               </style>
             </head>
@@ -81,13 +80,17 @@ public final class HowToPlayScreen extends JPanel {
               <p>A # on a coloured track square marks that colour's start. Coloured arrows guide matching pieces
               into their home lanes and, on Medium and Hard, onto the next inner track. The last coloured
               square in each home lane is final home.</p>
-              <p><b class="status">Planned.</b> Question squares (?) draw a random question when a piece lands on them.
+              <p>Question squares (?) draw a random question when a piece lands on them.
               Green is easy, yellow is medium, and red is hard. A correct answer moves the piece forward and
-              a wrong answer moves it back by 1, 2, or 3 steps for the respective level. Question squares offer no protection.</p>
-              <p><b class="status">Planned.</b> Surprise squares will also trigger a random effect on landing. A piece might go straight
+              a wrong or skipped answer moves it back by 1, 2, or 3 steps for the respective level.
+              Question squares offer no protection.</p>
+              <p>Surprise squares trigger a random effect on landing. A piece might go straight
               to final home, return to its castle, or move back three steps. The effect can also skip the player's
-              next turn, involve choosing an opponent and moving one piece by half a Regular roll, or grant a
+              next turn, move a selected opponent piece back by half a Regular roll rounded up, or grant a
               Regular and UltraBoost roll regardless of the current streak of sixes.</p>
+              <p>Movement from an effect follows normal route limits and Double Blocks. Landing on a question
+              or surprise square triggers it, including after moving forward or backward from another effect.
+              If an opponent's piece lands on a special square, its owner resolves the effect.</p>
 
               <h2>Winning and Final Rankings</h2>
               <p>A player finishes when all four of their pieces reach final home.

@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -136,7 +137,7 @@ class DiceGameplayTest {
     @EnumSource(names = {"EASY", "MEDIUM"})
     void thirdRegularSixCancelsOnlyThatRollAndResetsWhenTheTurnPasses(Difficulty difficulty) {
         Game game = Game.start(new GameConfig(PLAYERS, difficulty), Dice.scripted(6, 6, 6, 6, 4, 6),
-                difficulty == Difficulty.MEDIUM ? Dice.scripted(1, 3, 2, 1, 2, 3) : null);
+                difficulty == Difficulty.MEDIUM ? Dice.scripted(1, 3, 2, 1, 2, 3) : null, new Random(1));
         Player first = game.getCurrentPlayer();
         Piece piece = first.getPieces().get(0);
         Piece inCastle = first.getPieces().get(1);
@@ -203,6 +204,6 @@ class DiceGameplayTest {
     }
 
     private static Game medium(Dice regular, Dice multiplier) {
-        return Game.start(new GameConfig(PLAYERS, Difficulty.MEDIUM), regular, multiplier);
+        return Game.start(new GameConfig(PLAYERS, Difficulty.MEDIUM), regular, multiplier, new Random(1));
     }
 }

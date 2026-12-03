@@ -6,6 +6,7 @@ import Model.DiceRoll;
 import Model.Piece;
 import Model.Player;
 import Model.PlayerColor;
+import Model.Question;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -266,8 +267,12 @@ public final class GameScreen extends JPanel {
         }
 
         private void setValue(int value) {
+            setValue(value, name);
+        }
+
+        private void setValue(int value, String displayName) {
             face.setValue(value);
-            String text = value == 0 ? name : name + ": " + value;
+            String text = value == 0 ? name : displayName + ": " + value;
             label.setText(text);
             face.getAccessibleContext().setAccessibleName(text);
         }
@@ -629,9 +634,18 @@ public final class GameScreen extends JPanel {
     }
 
     public void setDiceRoll(DiceRoll roll) {
+        setDiceRoll(roll, null);
+    }
+
+    public void setDiceRoll(DiceRoll roll, String multiplierName) {
         regularDice.setValue(roll == null ? 0 : roll.regularValue());
         if (multiplierDice != null) {
-            multiplierDice.setValue(roll == null ? 0 : roll.multiplierValue());
+            int multiplierValue = roll == null ? 0 : roll.multiplierValue();
+            if (multiplierName == null) {
+                multiplierDice.setValue(multiplierValue);
+            } else {
+                multiplierDice.setValue(multiplierValue, multiplierName);
+            }
             if (roll == null || !roll.hasMultiplier()) {
                 movementResult.setText(" ");
             } else {
@@ -639,6 +653,13 @@ public final class GameScreen extends JPanel {
                         roll.regularValue(), roll.multiplierValue(), roll.movementSteps(), roll.regularValue()));
             }
         }
+    }
+
+    public int askQuestion(Question question, String playerName) {
+        Object answer = JOptionPane.showInputDialog(this, question.getPrompt(),
+                playerName + " | " + question.getDifficulty().getDisplayName() + " Question", JOptionPane.QUESTION_MESSAGE,
+                null, question.getChoices().toArray(String[]::new), null);
+        return answer == null ? -1 : question.getChoices().indexOf(answer);
     }
 
     public void setMessage(String text) {

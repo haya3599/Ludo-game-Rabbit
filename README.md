@@ -2,7 +2,7 @@
 
 Team RABBIT — Software Engineering and Software Quality Assurance in Information Systems.
 
-Iteration 2 delivers the core Ludo game on Easy, Medium, and Hard. The application uses Java Swing and MVC, with Maven for builds and JUnit 5 for tests.
+The Ludo game supports Easy, Medium, and Hard. The application uses Java Swing and MVC, with Maven for builds and JUnit 5 for tests.
 
 ## Requirements
 
@@ -42,7 +42,9 @@ ludo-game/
 
 ## Iteration 3
 
-- Question prompts and answer effects, surprise-square effects, CSV game history, and authorized question management are planned. Medium and Hard already show the question and surprise markers.
+- Medium and Hard include question squares backed by 30 course questions. Correct and incorrect answers move the piece by one, two, or three steps, based on question difficulty.
+- Surprise squares resolve one of six effects with the probabilities specified in the project brief. Effect movement follows route limits and Double Blocks. Each landing can trigger another question or surprise, forward or backward, for the owner of the piece that landed.
+- CSV game history and authorized question management are planned.
 
 ## Build
 

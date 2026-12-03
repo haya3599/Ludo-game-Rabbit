@@ -6,6 +6,7 @@ import Model.DiceRoll;
 import Model.Game;
 import Model.Piece;
 import Model.Player;
+import Model.Question;
 import Model.RollOutcome;
 import View.GameScreen;
 
@@ -77,6 +78,19 @@ public final class GameplayController {
             return;
         }
 
+        for (Question question = game.getPendingQuestion(); question != null; question = game.getPendingQuestion()) {
+            Player respondent = game.getQuestionPlayer();
+            String feedback = game.getMoveMessage();
+            show(feedback.isEmpty() ? respondent.getName() + ", choose an answer." : feedback);
+            game.answerQuestion(screen.askQuestion(question, respondent.getName()));
+        }
+
+        String moveMessage = game.getMoveMessage();
+        if (game.isMovePending()) {
+            show(moveMessage);
+            return;
+        }
+
         if (game.isOver()) {
             if (transitionTimer != null) transitionTimer.stop();
             screen.showResults(game.getRankings());
@@ -90,9 +104,11 @@ public final class GameplayController {
                 previousPlayer,
                 previousTurn,
                 game.getLastDiceRoll(),
-                "Turn passes to " + playerName + "."
+                moveMessage.isEmpty() ? "Turn passes to " + playerName + "." : moveMessage
             );
-        } else if (game.getCurrentPlayer() == piece.getOwner()) {
+        } else if (!moveMessage.isEmpty()) {
+            show(moveMessage);
+        } else if (previousPlayer == game.getCurrentPlayer()) {
             show(playerName + " rolled a 6 and can roll again.");
         } else {
             show("Continue playing.");
@@ -114,7 +130,7 @@ public final class GameplayController {
         // Keep the previous player and dice visible together.
         screen.setTurnNumber(previousTurn);
         screen.setCurrentPlayer(previousPlayer);
-        screen.setDiceRoll(roll);
+        screen.setDiceRoll(roll, game.getLastMultiplierDieName());
         screen.setMessage(message);
 
         screen.setRollEnabled(false);
@@ -143,7 +159,7 @@ public final class GameplayController {
         screen.setTurnNumber(currentTurn);
         screen.setCurrentPlayer(game.getCurrentPlayer());
 
-        screen.setDiceRoll(turnChanged ? null : game.getLastDiceRoll());
+        screen.setDiceRoll(turnChanged ? null : game.getLastDiceRoll(), game.getLastMultiplierDieName());
 
         displayedTurnNumber = currentTurn;
 

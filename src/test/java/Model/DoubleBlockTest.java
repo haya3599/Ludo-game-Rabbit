@@ -314,7 +314,7 @@ class DoubleBlockTest {
 
     private static Game game(Difficulty difficulty, GameDie regular, GameDie multiplier) {
         return Game.start(new GameConfig(List.of(new GameConfig.Slot("Red", PlayerColor.RED),
-                new GameConfig.Slot("Blue", PlayerColor.BLUE)), difficulty), regular, multiplier);
+                new GameConfig.Slot("Blue", PlayerColor.BLUE)), difficulty), regular, multiplier, new Random(1));
     }
 
     static Piece piece(Game game, int player, int index) {
