@@ -9,6 +9,7 @@ import Model.Question;
 import Model.RollOutcome;
 import View.AudioManager.Sound;
 import View.GameScreen;
+import View.GameScreenObserver;
 import View.GameScreen.SquareEffect;
 
 import java.awt.Color;
@@ -19,7 +20,10 @@ import java.util.function.ToIntBiFunction;
 
 import static View.GameScreen.SquareEffect.*;
 
-/** Runs each model action once and presents its results before accepting another input. */
+/**
+ * Runs each model action once and presents its results before accepting another
+ * input.
+ */
 public final class GameplayController {
     private static final Color GOLD = new Color(246, 183, 50);
     private static final Color GREEN = new Color(100, 232, 154);
@@ -27,8 +31,8 @@ public final class GameplayController {
 
     private final Game game;
     private final GameScreen screen;
+    private final GameScreenObserver observer;
     private final ToIntBiFunction<Question, String> chooseAnswer;
-    private int displayedTurnNumber = -1;
     private boolean busy;
     private boolean stopped;
 
@@ -36,13 +40,24 @@ public final class GameplayController {
         this(game, screen, screen::askQuestion);
     }
 
-    GameplayController(Game game, GameScreen screen, ToIntBiFunction<Question, String> chooseAnswer) {
+    GameplayController(Game game, GameScreen screen,
+            ToIntBiFunction<Question, String> chooseAnswer) {
         this.game = game;
         this.screen = screen;
         this.chooseAnswer = chooseAnswer;
+
+        this.observer = new GameScreenObserver(screen);
+        game.addObserver(observer);
+
         screen.setOnRoll(this::roll);
         screen.setOnPieceSelected(this::selectPiece);
-        screen.setOnDeactivated(() -> stopped = true);
+
+        screen.setOnDeactivated(() -> {
+            stopped = true;
+            game.removeObserver(observer);
+        });
+
+        observer.update(game);
         show("Roll the dice.");
     }
 
@@ -61,7 +76,8 @@ public final class GameplayController {
     }
 
     void roll() {
-        if (busy || stopped || game.isOver()) return;
+        if (busy || stopped || game.isOver())
+            return;
         int previousTurn = game.getTurnNumber();
         RollOutcome outcome = game.roll();
         if (!outcome.isAccepted()) {
@@ -73,9 +89,11 @@ public final class GameplayController {
         screen.setMessage("Rolling dice\u2026");
         screen.sound(Sound.DICE_ROLL);
         screen.playRoll(outcome.getDiceRoll(), game.getLastMultiplierDieName(), () -> {
-            if (stopped) return;
+            if (stopped)
+                return;
             screen.sound(Sound.DICE_SETTLE);
-            if (outcome.getValue() == 6) screen.sound(Sound.SIX);
+            if (outcome.getValue() == 6)
+                screen.sound(Sound.SIX);
             if (outcome.isCanceled()) {
                 screen.notifyPlayer("Three consecutive sixes \u2014 turn passed.", GOLD);
             } else if (!outcome.isMovePending()) {
@@ -87,7 +105,8 @@ public final class GameplayController {
     }
 
     void selectPiece(Piece piece) {
-        if (busy || stopped || game.isOver()) return;
+        if (busy || stopped || game.isOver())
+            return;
         int previousTurn = game.getTurnNumber();
         screen.beginMovement();
         ActionResult result = game.move(piece);
@@ -111,7 +130,8 @@ public final class GameplayController {
     }
 
     private void presentAction(List<GameplayEvent> events, int previousTurn) {
-        if (game.isOver()) screen.freezeTime();
+        if (game.isOver())
+            screen.freezeTime();
         presentEvents(events, 0, () -> {
             screen.endMovement();
             if (game.getPendingQuestion() != null) {
@@ -128,14 +148,16 @@ public final class GameplayController {
         String message = game.getMoveMessage();
         screen.setMessage(message.isEmpty() ? respondent.getName() + ", choose an answer." : message);
         int answer = chooseAnswer.applyAsInt(question, respondent.getName());
-        if (stopped) return;
+        if (stopped)
+            return;
         screen.beginMovement();
         game.answerQuestion(answer);
         presentAction(game.getActionEvents(), previousTurn);
     }
 
     private void presentEvents(List<GameplayEvent> events, int start, Runnable completion) {
-        if (stopped) return;
+        if (stopped)
+            return;
         for (int index = start; index < events.size(); index++) {
             int next = index + 1;
             GameplayEvent event = events.get(index);
@@ -189,7 +211,8 @@ public final class GameplayController {
                 screen.notifyAchievement(cue.message(), GOLD);
                 screen.flashSquare(cue.square(), GOLD, SPARKS, 1_450);
                 screen.flashSquare(cue.square(), GOLD, CROWN, 1_450);
-                if (!game.isOver()) screen.sound(Sound.VICTORY);
+                if (!game.isOver())
+                    screen.sound(Sound.VICTORY);
                 yield 0;
             }
         };
@@ -204,14 +227,16 @@ public final class GameplayController {
 
     private void finishPresentation(int previousTurn, String message) {
         if (game.isOver()) {
-            screen.waitForPresentation(screen.motionEnabled() ? 1_150 : 0, () -> screen.showResults(game.getRankings()));
+            screen.waitForPresentation(screen.motionEnabled() ? 1_150 : 0,
+                    () -> screen.showResults(game.getRankings()));
             return;
         }
         if (game.getTurnNumber() != previousTurn) {
             String next = game.getCurrentPlayer().getName();
             screen.setMessage(message.isEmpty() ? "Turn passes to " + next + "." : message);
             screen.waitForPresentation(1_000, () -> {
-                if (stopped) return;
+                if (stopped)
+                    return;
                 screen.sound(Sound.TURN);
                 screen.announceTurn(game.getCurrentPlayer());
                 completeTurnPresentation("Roll the dice.");
@@ -225,7 +250,8 @@ public final class GameplayController {
         if (game.isExtraRollReady()) {
             screen.sound(Sound.EXTRA_TURN);
             screen.notifyPlayer("Extra turn!", GOLD);
-            if (message.isEmpty()) message = game.getCurrentPlayer().getName() + " can roll again.";
+            if (message.isEmpty())
+                message = game.getCurrentPlayer().getName() + " can roll again.";
         }
         show(message);
     }
@@ -238,16 +264,7 @@ public final class GameplayController {
     }
 
     private void show(String message) {
-        int currentTurn = game.getTurnNumber();
-        screen.setTurnNumber(currentTurn);
-        screen.setCurrentPlayer(game.getCurrentPlayer());
-        screen.setDiceRoll(currentTurn != displayedTurnNumber ? null : game.getLastDiceRoll(),
-                game.getLastMultiplierDieName());
-        displayedTurnNumber = currentTurn;
-        screen.setRollEnabled(!game.isMovePending());
-        screen.setHighlights(game.getLegalPieces());
-        screen.setLegalPaths(game.getLegalPaths());
-        screen.refreshBoard();
+        observer.refresh();
         screen.setMessage(message);
         busy = false;
     }
