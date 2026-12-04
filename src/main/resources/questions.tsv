@@ -1,0 +1,31 @@
+# Difficulty	Correct choice (0–3)	Question	Choice A	Choice B	Choice C	Choice D
+EASY	1	What does MVC stand for?	Module, Version, Control	Model, View, Controller	Model, Validation, Client	Method, View, Compiler
+EASY	2	Which part of MVC displays the board?	Model	Controller	View	Repository
+EASY	0	Which tool tracks changes to a source code repository?	Git	JUnit	Swing	Maven
+EASY	3	What is the purpose of a unit test?	Publish a release	Design the user interface	Measure screen resolution	Check a small unit of software in isolation
+EASY	1	Which document typically records what a system must do?	Change log	Software requirements specification	Build log	Test runner output
+EASY	0	In Scrum, who is accountable for ordering the Product Backlog?	Product Owner	Scrum Master	Customer Support Lead	Build Engineer
+EASY	2	What does a regression test help detect?	The name of the current branch	The order of release notes	A change that broke previously working behavior	A missing design mockup
+EASY	3	Which of these is a Java testing framework?	GitHub	Swing	YAML	JUnit
+EASY	0	What is a software defect?	A flaw that can cause incorrect behavior	A complete user story	A new release tag	A list of test inputs
+EASY	1	Where should Ludo's turn rules live in an MVC design?	View	Model	Button style settings	Swing event queue
+MEDIUM	2	Which pattern lets Ludo switch between regular and multiplier movement formulas?	Observer	Singleton	Strategy	Adapter
+MEDIUM	0	What should an integration test for the Ludo board check?	A button click reaches the model and the resulting move appears on the board	Every possible random roll appears in sequence	The repository has exactly one branch	A private field has a particular name
+MEDIUM	3	What does a deterministic dice test use to reproduce a bug?	A larger game window	The most recent release tag	A longer timeout	A scripted sequence of die values
+MEDIUM	1	Which test best checks a requirement allowing two through four players?	Test only with three players	Check counts 1, 2, 4, and 5	Test only a blank player name	Check the board's background color
+MEDIUM	2	What does a pull request help a team do?	Remove the need for integration tests	Replace the Product Backlog	Review proposed changes before merging	Assign new names to Java packages automatically
+MEDIUM	3	Which pattern lets multiple listeners react when a subject changes?	Factory Method	Template Method	Strategy	Observer
+MEDIUM	0	What is a useful acceptance criterion for exact home entry?	A piece one step from home finishes on 1 and cannot finish on 2	The board has enough space for a large title	The code has no private fields	The final position depends on the operating system
+MEDIUM	1	What does continuous integration provide after a proposed change?	Manual approval of every requirement	Automated build and test feedback	A replacement for version control	Automatic product acceptance
+MEDIUM	0	What should a project team inspect at a Sprint Retrospective?	How to improve its teamwork and process	Which production passwords to share	Which user story text to hide	Which feature to release without verification
+MEDIUM	2	What is the key distinction between a functional and a nonfunctional requirement?	Functional requirements are always written in Java	Nonfunctional requirements only describe unit tests	Functional requirements specify behavior, while nonfunctional requirements constrain qualities such as performance	Only nonfunctional requirements are testable
+HARD	3	How do Strategy and Template Method vary an algorithm?	Both require the view to choose every step	Strategy varies steps through inheritance and Template Method through composition	Both require a different interface for each algorithm	Strategy supplies an interchangeable implementation and Template Method allows subclasses to override selected steps
+HARD	1	An approved requirement changes. What should a review update to preserve traceability?	Only the version number	The requirement, affected work items, and linked tests	Only the final presentation	Only the class diagram colors
+HARD	2	Which test would detect a mistaken rule that treats every calculated distance of six as a Regular die showing six?	An Easy move that rolls six and receives an extra roll	A move into home using a Regular die value of one	A Medium move with Regular 3 and Boost 3 that passes the turn after moving six steps	A test that confirms a die has six faces
+HARD	0	Which integration failure can unit tests of a movement formula miss?	The controller applies the formula to the wrong piece location	The formula returns zero for a multiplier of one	The pure function returns the expected integer	The unit-test method finishes running
+HARD	3	When is a roll-count smoke test insufficient evidence that a die is fair?	When the board repaints after each roll	When arithmetic uses integers	When the code is version controlled	When the test only checks the allowed range and never checks the frequencies
+HARD	1	What makes a unit test for a random surprise effect reliable?	Repeatedly run until the expected surprise happens	Inject controlled randomness and assert a specific outcome	Disable all surprise branches during testing	Use the wall clock as the only source of test data
+HARD	2	Why must the model validate a move even if the view highlights legal pieces?	Validation makes the clock more accurate	Only the view can know the full route	The model must enforce its rules for every caller	Highlighted pieces are no longer owned by a player
+HARD	0	Which action best isolates the cause when a test fails only occasionally?	Reproduce and record the inputs and state of a failing run	Ignore the test whenever it fails	Add unrelated assertions to the test	Change the expected outcome each time
+HARD	1	In Factory Method, what does a concrete creator decide?	Which existing object the view must redraw	Which concrete product to create through the shared factory operation	Who can approve a pull request	Which test assertion to disable
+HARD	3	Which authorization test is most relevant to question management?	Every player can see the same font	The menu label fits at a smaller window size	The admin page can load after a restart	An unauthorized user is denied even when accessing an edit operation directly

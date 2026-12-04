@@ -18,9 +18,13 @@ public final class MainFrame extends JFrame {
     private final Map<String, JComponent> screens = new HashMap<>();
 
     public MainFrame() {
+        this(null);
+    }
+
+    public MainFrame(AudioManager audio) {
         super("Ludo Educational Game");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setContentPane(container);
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        setContentPane(audio == null ? container : new ButtonFeedback(audio).decorate(container));
         setMinimumSize(new Dimension(1020, 740));
         setSize(1180, 820);
         setLocationRelativeTo(null);

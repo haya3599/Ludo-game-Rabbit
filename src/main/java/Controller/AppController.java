@@ -1,11 +1,15 @@
 package Controller;
 
 import Model.GameConfig;
+import View.AudioManager;
+import View.EffectSettings;
 import View.MainFrame;
 import View.PlaceholderScreen;
 
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.function.Consumer;
 
 /**
@@ -15,10 +19,15 @@ import java.util.function.Consumer;
 public final class AppController {
 
     private final MainFrame frame;
+    private final EffectSettings effectSettings = EffectSettings.persistent();
+    private final AudioManager audio = new AudioManager(effectSettings);
     private Consumer<GameConfig> gameStartHandler;
 
     private AppController() {
-        this.frame = new MainFrame();
+        this.frame = new MainFrame(audio);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) { audio.close(); }
+        });
     }
 
     public static void launch() {
@@ -46,6 +55,14 @@ public final class AppController {
 
     public MainFrame getFrame() {
         return frame;
+    }
+
+    EffectSettings effectSettings() {
+        return effectSettings;
+    }
+
+    AudioManager audio() {
+        return audio;
     }
 
     public void setGameStartHandler(Consumer<GameConfig> gameStartHandler) {
