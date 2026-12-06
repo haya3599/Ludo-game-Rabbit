@@ -17,5 +17,9 @@ public sealed interface GameplayEvent permits GameplayEvent.Motion, GameplayEven
         CORRECT, INCORRECT, SURPRISE_POSITIVE, SURPRISE_NEGATIVE, HOME_ENTRY, FINAL_HOME, VICTORY
     }
 
-    record Cue(Type type, GridPoint square, String message) implements GameplayEvent { }
+    record Cue(Type type, GridPoint square, String message, RoyalOutcome royalOutcome) implements GameplayEvent {
+        public Cue(Type type, GridPoint square, String message) {
+            this(type, square, message, null);
+        }
+    }
 }

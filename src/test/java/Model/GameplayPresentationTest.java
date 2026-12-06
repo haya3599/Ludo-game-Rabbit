@@ -3,6 +3,7 @@ package Model;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Arrays;
 import java.util.List;
@@ -138,9 +139,67 @@ class GameplayPresentationTest {
                     .mapToObj(step -> board.routeCell(color, target + step * direction)).toList();
             assertEquals(new GameplayEvent.Motion(mover, ROUTE, expected), motions(game).get(0));
             assertEquals(correct ? CORRECT : INCORRECT, cues(game).get(0));
+            assertEquals(new RoyalOutcome(correct ? RoyalOutcome.Kind.CORRECT : RoyalOutcome.Kind.INCORRECT,
+                    direction * question.steps()), ((GameplayEvent.Cue) game.getActionEvents().get(0)).royalOutcome());
             assertEquals(ActionResult.INVALID_ANSWER, game.answerQuestion(choice));
             assertTrue(game.getActionEvents().isEmpty());
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,FINAL_HOME,0", "1,NO_OPPONENT,0", "2,RETURN_TO_CASTLE,0",
+            "3,RETREAT,-3", "6,SKIP_TURN,0", "9,EXTRA_ROLL,0"})
+    void surprisePublishesOneResolvedAnnouncement(int draw, RoyalOutcome.Kind kind, int steps) {
+        Game game = start(Difficulty.HARD, 1, draw);
+        Piece mover = game.getCurrentPlayer().getPieces().get(0);
+        mover.placeAtProgress(findSquare(game, SURPRISE) - 1);
+        assertTrue(game.roll().isMovePending());
+        assertEquals(ActionResult.OK, game.move(mover));
+        assertEquals(List.of(new RoyalOutcome(kind, steps)), royalOutcomes(game));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,0", "2,1"})
+    void questionReportsBlockedOrShortenedMovement(int blockDistance, int resolvedSteps) {
+        Game game = start(Difficulty.MEDIUM, 1, 0);
+        Piece mover = game.getCurrentPlayer().getPieces().get(0);
+        Player defender = game.getPlayers().get(1);
+        BoardGeometry board = game.getBoardGeometry();
+        int question = findSquare(game, BoardGeometry.SpecialSquare.MEDIUM_QUESTION);
+        GridPoint block = board.routeCell(mover.getOwner().getColor(), question + blockDistance);
+        int defenderProgress = IntStream.range(0, board.getHomeEntryProgress(defender.getColor()))
+                .filter(progress -> board.routeCell(defender.getColor(), progress).equals(block))
+                .findFirst().orElseThrow();
+        defender.getPieces().subList(0, 2).forEach(piece -> piece.placeAtProgress(defenderProgress));
+        mover.placeAtProgress(question - 1);
+        assertTrue(game.roll().isMovePending());
+        assertEquals(ActionResult.OK, game.move(mover));
+        int correctChoice = IntStream.range(0, 4).filter(game.getPendingQuestion()::isCorrect)
+                .findFirst().orElseThrow();
+        assertEquals(ActionResult.OK, game.answerQuestion(correctChoice));
+        assertEquals(List.of(new RoyalOutcome(RoyalOutcome.Kind.CORRECT, resolvedSteps)), royalOutcomes(game));
+        assertEquals(question + resolvedSteps, mover.getProgress());
+    }
+
+    @Test
+    void opponentSelectionAnnouncesAnotherOutcomeOnlyAfterTheTargetIsChosen() {
+        Game game = start(Difficulty.HARD, 1, 1);
+        Piece mover = game.getCurrentPlayer().getPieces().get(0);
+        Piece opponent = game.getPlayers().get(1).getPieces().get(0);
+        opponent.placeAtProgress(1);
+        mover.placeAtProgress(findSquare(game, SURPRISE) - 1);
+        assertTrue(game.roll().isMovePending());
+        assertEquals(ActionResult.OK, game.move(mover));
+        assertEquals(List.of(new RoyalOutcome(RoyalOutcome.Kind.CHOOSE_OPPONENT, 0)), royalOutcomes(game));
+        assertEquals(ActionResult.OK, game.move(opponent));
+        assertEquals(List.of(new RoyalOutcome(RoyalOutcome.Kind.OPPONENT_RETREAT, -1)), royalOutcomes(game));
+        assertEquals(0, opponent.getProgress());
+    }
+
+    private static List<RoyalOutcome> royalOutcomes(Game game) {
+        return game.getActionEvents().stream().filter(GameplayEvent.Cue.class::isInstance)
+                .map(GameplayEvent.Cue.class::cast).map(GameplayEvent.Cue::royalOutcome)
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     @Test

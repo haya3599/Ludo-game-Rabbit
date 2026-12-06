@@ -798,11 +798,25 @@ public final class GameScreen extends JPanel {
     }
 
     public int askQuestion(Question question, String playerName) {
-        Object answer = JOptionPane.showInputDialog(this, question.getPrompt(),
-                playerName + " | " + question.getDifficulty().getDisplayName() + " Question", JOptionPane.QUESTION_MESSAGE,
-                null, question.getChoices().toArray(String[]::new), null);
-        return answer == null ? -1 : question.getChoices().indexOf(answer);
+
+    Color playerColor = null;
+
+    if (displayedPlayer != null
+            && displayedPlayer.getName().equals(playerName)) {
+
+        PlayerColor color = displayedPlayer.getColor();
+
+        playerColor = new Color(
+                color.getRed(),
+                color.getGreen(),
+                color.getBlue()
+        );
     }
+
+    return RoyalQuestionDialog.show(
+            this, question, playerName, playerColor
+    );
+}
 
     public void setMessage(String text) {
         message.setText(text == null ? " " : text);
@@ -876,6 +890,10 @@ public final class GameScreen extends JPanel {
 
     public void sound(AudioManager.Sound sound) {
         if (audio != null && isShowing()) audio.play(sound);
+    }
+
+    public void showRoyalEvent(GameplayEvent.Cue cue) {
+        RoyalEventDialog.show(this, cue, settings, audio);
     }
 
     public void announceTurn(Player player) {

@@ -309,9 +309,14 @@ public final class Game implements GameSubject {
         Piece piece = questionedPiece;
         pendingQuestion = null;
         questionedPiece = null;
-        cue(correct ? CORRECT : INCORRECT, BoardGeometry.cellFor(piece),
-                correct ? "Correct answer!" : "Incorrect answer!");
-        moveByEffect(piece, correct ? steps : -steps, correct ? "Correct answer." : "Incorrect or skipped answer.");
+        int cueIndex = actionEvents.size();
+        GridPoint origin = BoardGeometry.cellFor(piece);
+        EffectMovement movement = moveByEffect(piece, correct ? steps : -steps,
+                correct ? "Correct answer." : "Incorrect or skipped answer.");
+        actionEvents.add(cueIndex, new GameplayEvent.Cue(correct ? CORRECT : INCORRECT, origin,
+                correct ? "Correct answer!" : "Incorrect answer!",
+                new RoyalOutcome(correct ? RoyalOutcome.Kind.CORRECT : RoyalOutcome.Kind.INCORRECT,
+                        movement.steps())));
         finishMoveIfResolved();
 
         notifyObservers();
@@ -326,7 +331,7 @@ public final class Game implements GameSubject {
         switch (effect) {
             case FINAL_HOME -> {
                 moveMessage = "Surprise! " + name + " sent a piece to final home.";
-                cue(SURPRISE_POSITIVE, square, moveMessage);
+                royalSurprise(SURPRISE_POSITIVE, square, RoyalOutcome.Kind.FINAL_HOME);
                 GridPoint home = boardGeometry.routeCell(recipient.getColor(), piece.maxProgress());
                 placeAndCapture(piece, piece.maxProgress(), TELEPORT, List.of(square, home));
             }
@@ -338,29 +343,35 @@ public final class Game implements GameSubject {
                         .toList();
                 moveMessage = surpriseTargets.isEmpty() ? "Surprise! No opponent piece can retreat."
                         : "Surprise! " + name + ", choose a highlighted opponent piece.";
-                cue(SURPRISE_POSITIVE, square, moveMessage);
+                royalSurprise(SURPRISE_POSITIVE, square, surpriseTargets.isEmpty()
+                        ? RoyalOutcome.Kind.NO_OPPONENT : RoyalOutcome.Kind.CHOOSE_OPPONENT);
             }
             case RETURN_TO_CASTLE -> {
                 moveMessage = "Surprise! " + name + " sent a piece back to its castle.";
-                cue(SURPRISE_NEGATIVE, square, moveMessage);
+                royalSurprise(SURPRISE_NEGATIVE, square, RoyalOutcome.Kind.RETURN_TO_CASTLE);
                 returnToCastle(piece, TELEPORT);
             }
             case MOVE_BACK_THREE -> {
                 int cueIndex = actionEvents.size();
-                String outcome = moveByEffect(piece, -3, "Surprise! " + name + ".");
-                actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, square, outcome));
+                EffectMovement movement = moveByEffect(piece, -3, "Surprise! " + name + ".");
+                actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, square, movement.message(),
+                        new RoyalOutcome(RoyalOutcome.Kind.RETREAT, movement.steps())));
             }
             case SKIP_NEXT_TURN -> {
                 skipNextTurn.add(recipient);
                 moveMessage = "Surprise! " + name + " will skip their next turn.";
-                cue(SURPRISE_NEGATIVE, square, moveMessage);
+                royalSurprise(SURPRISE_NEGATIVE, square, RoyalOutcome.Kind.SKIP_TURN);
             }
             case EXTRA_ULTRABOOST -> {
                 bonusRecipient = recipient;
                 moveMessage = "Surprise! " + name + ", roll with Regular and UltraBoost.";
-                cue(SURPRISE_POSITIVE, square, moveMessage);
+                royalSurprise(SURPRISE_POSITIVE, square, RoyalOutcome.Kind.EXTRA_ROLL);
             }
         }
+    }
+
+    private void royalSurprise(GameplayEvent.Type type, GridPoint square, RoyalOutcome.Kind kind) {
+        actionEvents.add(new GameplayEvent.Cue(type, square, moveMessage, new RoyalOutcome(kind, 0)));
     }
 
     private ActionResult moveSurpriseTarget(Piece piece) {
@@ -370,8 +381,9 @@ public final class Game implements GameSubject {
         surpriseTargets = List.of();
         int cueIndex = actionEvents.size();
         GridPoint origin = BoardGeometry.cellFor(piece);
-        String outcome = moveByEffect(piece, -((value + 1) / 2), "Surprise roll: " + value + ".");
-        actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, origin, outcome));
+        EffectMovement movement = moveByEffect(piece, -((value + 1) / 2), "Surprise roll: " + value + ".");
+        actionEvents.add(cueIndex, new GameplayEvent.Cue(SURPRISE_NEGATIVE, origin, movement.message(),
+                new RoyalOutcome(RoyalOutcome.Kind.OPPONENT_RETREAT, movement.steps())));
         finishMoveIfResolved();
 
         notifyObservers();
@@ -379,19 +391,21 @@ public final class Game implements GameSubject {
         return ActionResult.OK;
     }
 
+    private record EffectMovement(String message, int steps) { }
+
     /** Effect movement follows the same landing rules as a dice move. */
-    private String moveByEffect(Piece piece, int steps, String message) {
+    private EffectMovement moveByEffect(Piece piece, int steps, String message) {
         int start = piece.getProgress();
         MovementRules.Move move = MovementRules.evaluate(piece, 1, steps, opponentBlocks(piece.getOwner()));
         if (move == null) {
             moveMessage = movementMessage(message, 0);
-            return moveMessage;
+            return new EffectMovement(moveMessage, 0);
         }
         placeOnRoute(piece, move);
         String outcome = movementMessage(message, move.destination() - start);
         moveMessage = outcome;
         resolveLanding(piece);
-        return outcome;
+        return new EffectMovement(outcome, move.destination() - start);
     }
 
     private static String movementMessage(String message, int moved) {

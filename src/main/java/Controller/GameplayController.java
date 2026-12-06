@@ -218,8 +218,10 @@ public final class GameplayController {
         };
     }
 
-    private int showCue(GameplayEvent.Cue cue, Sound sound, Color color, SquareEffect effect, int duration, int hold) {
+    private int showCue(
+            GameplayEvent.Cue cue, Sound sound, Color color, SquareEffect effect, int duration, int hold) {
         screen.sound(sound);
+        if (cue.royalOutcome() != null) screen.showRoyalEvent(cue);
         screen.flashSquare(cue.square(), color, effect, duration);
         screen.notifyPlayer(cue.message(), color);
         return hold;
