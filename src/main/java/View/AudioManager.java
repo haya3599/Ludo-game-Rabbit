@@ -39,6 +39,46 @@ public final class AudioManager implements AutoCloseable {
     private Screen screen = Screen.MENU;
     private boolean closed;
     private int matchVersion;
+    private Narration narration;
+
+    /** A single cancellable narration, mixed on the existing PCM worker. */
+    static final class Narration implements AutoCloseable {
+        private final String resource;
+        private volatile boolean cancelled;
+        private Voice voice;
+
+        Narration(String resource) {
+            this.resource = resource;
+        }
+
+        boolean isCancelled() {
+            return cancelled;
+        }
+
+        @Override
+        public void close() {
+            cancelled = true;
+        }
+    }
+
+    Narration narrate(String resource) {
+        Narration next = new Narration(resource);
+        synchronized (lock) {
+            stopNarration();
+            if (screen == Screen.MATCH && !closed && effectsAudible(settings.get())) {
+                narration = next;
+                lock.notifyAll();
+            } else {
+                next.close();
+            }
+        }
+        return next;
+    }
+
+    private void stopNarration() {
+        if (narration != null) narration.close();
+        narration = null;
+    }
 
     @FunctionalInterface
     interface LineProvider {
@@ -86,6 +126,7 @@ public final class AudioManager implements AutoCloseable {
         synchronized (lock) {
             if (screen != Screen.MATCH || closed) return;
             screen = Screen.RESULTS;
+            stopNarration();
             matchVersion++;
             queued.clear();
             if (playCelebration && effectsAudible(settings.get())) queued.addLast(Sound.COMPLETE);
@@ -97,6 +138,7 @@ public final class AudioManager implements AutoCloseable {
     public void leaveMatch() {
         synchronized (lock) {
             screen = Screen.MENU;
+            stopNarration();
             matchVersion++;
             queued.clear();
             lock.notifyAll();
@@ -105,7 +147,10 @@ public final class AudioManager implements AutoCloseable {
 
     void settingsChanged() {
         synchronized (lock) {
-            if (!effectsAudible(settings.get())) queued.clear();
+            if (!effectsAudible(settings.get())) {
+                queued.clear();
+                stopNarration();
+            }
             lock.notifyAll();
         }
     }
@@ -114,12 +159,13 @@ public final class AudioManager implements AutoCloseable {
     public void close() {
         synchronized (lock) {
             closed = true;
+            stopNarration();
             queued.clear();
             lock.notifyAll();
         }
     }
 
-    private static boolean effectsAudible(EffectSettings.Values values) {
+    static boolean effectsAudible(EffectSettings.Values values) {
         return !values.muted() && values.effects() && values.effectsVolume() > 0;
     }
 
@@ -140,6 +186,7 @@ public final class AudioManager implements AutoCloseable {
                 boolean musicRequested;
                 boolean flush;
                 boolean keepOutput;
+                Narration speech;
                 synchronized (lock) {
                     if (closed) return;
                     flush = version != matchVersion;
@@ -151,9 +198,11 @@ public final class AudioManager implements AutoCloseable {
                     }
                     values = settings.get();
                     if (!effectsAudible(values)) voices.clear();
+                    if (narration != null && (narration.cancelled || !effectsAudible(values))) stopNarration();
+                    speech = narration;
                     musicRequested = screen == Screen.MATCH && !values.muted() && values.music() && values.musicVolume() > 0;
                     keepOutput = screen == Screen.RESULTS;
-                    if (!flush && voices.isEmpty() && queued.isEmpty() && !musicRequested) {
+                    if (!flush && speech == null && voices.isEmpty() && queued.isEmpty() && !musicRequested) {
                         lock.wait();
                         continue;
                     }
@@ -184,10 +233,20 @@ public final class AudioManager implements AutoCloseable {
                 if (music != null && music.length == 0) {
                     music = null;
                     synchronized (lock) {
-                        if (voices.isEmpty() && queued.isEmpty() && !closed) lock.wait();
+                        if (speech == null && narration == null && voices.isEmpty() && queued.isEmpty() && !closed)
+                            lock.wait();
                     }
                 }
-                if (music == null && voices.isEmpty()) continue;
+                if (speech != null && speech.voice == null && !speech.cancelled) {
+                    speech.voice = new Voice(decode(AudioManager.class.getResourceAsStream(speech.resource)));
+                }
+                if (speech != null && (speech.cancelled || speech.voice.finished())) {
+                    synchronized (lock) {
+                        if (narration == speech) stopNarration();
+                    }
+                    speech = null;
+                }
+                if (music == null && voices.isEmpty() && speech == null) continue;
                 if (line == null) {
                     line = lineProvider.open();
                     line.open(FORMAT, buffer.length * 2);
@@ -196,6 +255,9 @@ public final class AudioManager implements AutoCloseable {
                 Arrays.fill(mixed, 0);
                 for (Voice voice : voices) voice.mix(mixed, values.effectsVolume() / 100.0);
                 voices.removeIf(Voice::finished);
+                if (speech != null && !speech.cancelled) {
+                    speech.voice.mix(mixed, values.effectsVolume() / 100.0);
+                }
                 for (int index = 0; index < FRAME_COUNT; index++) {
                     if (music != null) {
                         mixed[index] += (int) (music[musicFrame] * values.musicVolume() / 100.0);
@@ -251,7 +313,8 @@ public final class AudioManager implements AutoCloseable {
 
         void mix(int[] output, double volume) {
             for (int i = 0; i < output.length && !finished(); i++) {
-                output[i] += (int) (samples[position++] * volume);
+                int sample = samples[position++];
+                output[i] += (int) (sample * volume);
             }
         }
 
