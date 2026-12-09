@@ -1,4 +1,4 @@
-# Architecture — Iteration 2
+# Architecture
 
 The application follows MVC. `Model` does not import Swing or the other two packages. `View` reads model state in order to draw it. `Controller` is the only package that calls both.
 
@@ -21,6 +21,10 @@ The model owns game state and rules.
 | `DiceRoll`, `MovementStrategy` | Raw roll values and shared-track step calculation |
 | `MovementRules` | Castle exit and route movement, including the home lane and the exact-finish limit |
 | `Game` | Current player, turn number, pending roll, and turn order |
+| `Question`, `QuestionBank` | Validated answer choices, initial TSV import, and live gameplay selection from SQLite |
+| `LudoDatabase` | Per-user SQLite database, schema initialization, and transaction boundaries |
+| `AdminService`, `PasswordHash`, `Role` | Local authentication, administrator lifecycle, password hashing, and session authorization |
+| `QuestionService` | Authorized question catalog, edits, counts, and TSV export |
 | `RollOutcome`, `ActionResult` | What the controller tells the player after a roll or a click |
 
 ## View
@@ -37,6 +41,7 @@ The view owns widgets and painting.
 | `BoardPanel` | Draws geometry and pieces with `Graphics2D`. Clicks are reported; legality is not decided here |
 | `DiceFacePanel` | Draws the latest roll |
 | `UiKit` | Shared colours and buttons |
+| `AdminViews`, `AdminForms` | Royal management pages, read-only tables, and Swing forms |
 
 Elapsed time starts when the game screen is created and is updated by a Swing timer. It is display state, not a movement rule. The timer stops when the screen is hidden, removed, or the game ends.
 
@@ -46,12 +51,26 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | --- | --- |
 | `AppController` | Starts on the home screen, switches screens, and accepts a validated configuration |
 | `ScreenRegistry` | Registers the screens that belong to the integrated build |
-| `HomeScreens` | New Game opens setup. History and question management show the future-iteration message |
+| `HomeScreens` | Connects Home to setup, the guide, and admin sign-in. History retains its existing placeholder |
+| `AdminScreens` | Routes admin sign-in and protected pages and checks permissions before calling management services |
 | `SetupScreens` | Runs `GameConfigValidator` and refuses to start while the form is invalid |
 | `BoardScreens` | Creates a `Game` for the selected difficulty and shows the board |
 | `GameplayController` | Roll Dice and piece clicks |
 
-`Main` only starts Swing and calls `AppController.launch`.
+`Main` starts Swing and passes the explicit initial-setup launch option to `AppController`.
+
+## Question and account storage
+
+| SQLite object | Contents |
+| --- | --- |
+| `questions` | Stable ID, difficulty, prompt, choices A–D, and a zero-based correct-choice index. The difficulty index supports gameplay draws |
+| `administrators` | Stable ID, name, unique case-insensitive email, role, active status, temporary-password flag, PBKDF2 salt, hash, iteration count, and credential version |
+| `PRAGMA user_version` | Schema version. The first transaction creates the schema, imports the questions, seeds the demo Super Admin for a normal launch, and sets the version |
+| Last-Super-Admin triggers | Reject updates and deletes that would remove the last active Super Admin |
+
+Both controller and services check access. Each protected service operation reads the current account status and credential version in the same transaction as the requested action. An absent session represents a player. Sessions are opaque in-memory objects. Logout revokes them locally, and credential-version changes revoke existing sessions across application instances. The local login service throttles repeated failures. Passwords use PBKDF2-HMAC-SHA256 with a random 16-byte salt and 600,000 iterations.
+
+A normal launch uses the public demo credentials or the pair supplied by `LUDO_DEMO_ADMIN_EMAIL` and `LUDO_DEMO_ADMIN_PASSWORD` when creating a database. Existing schema versions bypass demo provisioning. The explicit `--setup-admin` launch still allows the installation owner to create the first account manually. The operating-system account controls access to the per-user data directory.
 
 ## Board representation
 

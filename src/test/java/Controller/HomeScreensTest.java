@@ -34,6 +34,8 @@ class HomeScreensTest {
             JPanel previousSetup = new JPanel();
             cards.add(previousSetup, ScreenId.SETUP.name());
             JPanel setup = new JPanel();
+            JPanel management = new JPanel();
+            cards.add(management, ScreenId.ADMIN.name());
             HomeScreens.register((id, screen) -> cards.add(screen, id.name()),
                     id -> layout.show(cards, id.name()),
                     () -> {
@@ -64,6 +66,11 @@ class HomeScreensTest {
             assertNull(previousSetup.getParent());
             assertFalse(home.isVisible());
             assertFalse(guide.isVisible());
+
+            layout.show(cards, ScreenId.HOME.name());
+            button(home, "QUESTION MANAGEMENT").doClick(0);
+            assertTrue(management.isVisible());
+            assertFalse(home.isVisible());
         });
     }
 

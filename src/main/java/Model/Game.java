@@ -6,9 +6,11 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import static Model.GameplayEvent.Travel.*;
 import static Model.GameplayEvent.Type.*;
@@ -27,6 +29,7 @@ public final class Game implements GameSubject {
     private final GameDie multiplierDie;
     private final GameDie ultraBoostDie;
     private final Random eventRandom;
+    private final BiFunction<Difficulty, Random, Question> questionBank;
     private final BoardGeometry boardGeometry;
     private final List<Player> finishOrder = new ArrayList<>();
     private final Set<Player> skipNextTurn = new HashSet<>();
@@ -60,6 +63,11 @@ public final class Game implements GameSubject {
 
     Game(List<Player> players, GameDie regularDie, GameDie multiplierDie, GameDie ultraBoostDie,
             Random eventRandom) {
+        this(players, regularDie, multiplierDie, ultraBoostDie, eventRandom, QuestionBank::pick);
+    }
+
+    Game(List<Player> players, GameDie regularDie, GameDie multiplierDie, GameDie ultraBoostDie,
+            Random eventRandom, BiFunction<Difficulty, Random, Question> questionBank) {
         this.players = List.copyOf(players);
         this.currentPlayer = this.players.get(0);
         this.boardGeometry = players.get(0).getBoardGeometry();
@@ -71,6 +79,7 @@ public final class Game implements GameSubject {
         this.multiplierDie = multiplierDie;
         this.ultraBoostDie = ultraBoostDie;
         this.eventRandom = eventRandom;
+        this.questionBank = questionBank;
     }
 
     public static Game start(GameConfig config) {
@@ -293,9 +302,23 @@ public final class Game implements GameSubject {
     }
 
     private void askQuestion(Piece piece, Difficulty difficulty) {
-        pendingQuestion = QuestionBank.pick(difficulty, eventRandom);
+        try {
+            pendingQuestion = questionBank.apply(difficulty, eventRandom);
+        } catch (LudoDatabase.StorageException exception) {
+            noteSkippedQuestion("The question bank is temporarily unavailable.");
+            return;
+        }
+        if (pendingQuestion == null) {
+            noteSkippedQuestion("No " + difficulty.getDisplayName().toLowerCase(Locale.ROOT)
+                    + " questions are available.");
+            return;
+        }
         questionedPiece = piece;
         cue(QUESTION, BoardGeometry.cellFor(piece), "");
+    }
+
+    private void noteSkippedQuestion(String message) {
+        moveMessage = moveMessage.isEmpty() ? message : moveMessage + " " + message;
     }
 
     /** Submit a choice index, or -1 when the question is dismissed. */

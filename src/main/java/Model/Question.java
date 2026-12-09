@@ -10,15 +10,22 @@ public final class Question {
     private final List<String> choices;
     private final int correctChoice;
 
-    Question(Difficulty difficulty, String prompt, List<String> choices, int correctChoice) {
+    public Question(Difficulty difficulty, String prompt, List<String> choices, int correctChoice) {
+        if (difficulty == null || prompt == null || prompt.isBlank()) {
+            throw new IllegalArgumentException("Enter a question and select its difficulty.");
+        }
+        if (choices == null || choices.size() != 4
+                || choices.stream().anyMatch(choice -> choice == null || choice.isBlank())
+                || choices.stream().map(String::strip).distinct().count() != 4) {
+            throw new IllegalArgumentException("Enter four distinct answer choices.");
+        }
+        if (correctChoice < 0 || correctChoice >= 4) {
+            throw new IllegalArgumentException("Select the correct answer.");
+        }
         this.difficulty = difficulty;
         this.prompt = prompt;
         this.choices = List.copyOf(choices);
         this.correctChoice = correctChoice;
-        if (prompt.isBlank() || this.choices.size() != 4 || this.choices.stream().anyMatch(String::isBlank)
-                || this.choices.stream().distinct().count() != 4 || correctChoice < 0 || correctChoice >= 4) {
-            throw new IllegalArgumentException("A question requires a prompt and four distinct choices.");
-        }
     }
 
     public Difficulty getDifficulty() { return difficulty; }
@@ -26,6 +33,7 @@ public final class Question {
     public String getPrompt() { return prompt; }
 
     public List<String> getChoices() { return choices; }
+    public int getCorrectChoice() { return correctChoice; }
 
     int steps() {
         return switch (difficulty) {

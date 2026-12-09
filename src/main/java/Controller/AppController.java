@@ -1,6 +1,8 @@
 package Controller;
 
 import Model.GameConfig;
+import Model.LudoDatabase;
+import View.AdminForms;
 import View.AudioManager;
 import View.EffectSettings;
 import View.MainFrame;
@@ -19,22 +21,35 @@ import java.util.function.Consumer;
 public final class AppController {
 
     private final MainFrame frame;
+    private final boolean setupEnabled;
     private final EffectSettings effectSettings = EffectSettings.persistent();
     private final AudioManager audio = new AudioManager(effectSettings);
     private Consumer<GameConfig> gameStartHandler;
+    private AdminScreens management;
 
-    private AppController() {
+    private AppController(boolean setupEnabled) {
+        this.setupEnabled = setupEnabled;
         this.frame = new MainFrame(audio);
         frame.addWindowListener(new WindowAdapter() {
-            @Override public void windowClosed(WindowEvent event) { audio.close(); }
+            @Override public void windowClosed(WindowEvent event) {
+                if (management != null) {
+                    management.clearSession();
+                }
+                audio.close();
+            }
         });
     }
 
-    public static void launch() {
-        AppController app = new AppController();
+    public static void launch(boolean setupEnabled) {
+        AppController app = new AppController(setupEnabled);
         ScreenRegistry.registerAll(app);
         app.showInitialScreen();
         app.frame.setVisible(true);
+        if (setupEnabled) {
+            app.show(ScreenId.ADMIN);
+        } else {
+            AdminForms.attempt(app.frame, LudoDatabase::local);
+        }
     }
 
     public void register(ScreenId id, JComponent screen) {
@@ -42,6 +57,15 @@ public final class AppController {
     }
 
     public void show(ScreenId id) {
+        if (id == ScreenId.ADMIN) {
+            AdminForms.attempt(frame, () -> {
+                if (management == null) {
+                    management = new AdminScreens(this, setupEnabled);
+                }
+                management.open();
+            });
+            return;
+        }
         if (!frame.hasScreen(id.name())) {
             JOptionPane.showMessageDialog(
                     frame,
@@ -51,6 +75,10 @@ public final class AppController {
             return;
         }
         frame.showScreen(id.name());
+        if (management != null) {
+            management.clearSession();
+            frame.removeScreen(ScreenId.ADMIN.name());
+        }
     }
 
     public MainFrame getFrame() {
