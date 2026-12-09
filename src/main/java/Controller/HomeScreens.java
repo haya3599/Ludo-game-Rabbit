@@ -27,6 +27,7 @@ public final class HomeScreens {
             show.accept(ScreenId.SETUP);
         });
         home.setOnHowToPlay(() -> show.accept(ScreenId.HOW_TO_PLAY));
+        home.setOnQuestionManagement(() -> show.accept(ScreenId.ADMIN));
         register.accept(ScreenId.HOME, home);
         register.accept(ScreenId.HOW_TO_PLAY, new HowToPlayScreen(() -> show.accept(ScreenId.HOME)));
     }

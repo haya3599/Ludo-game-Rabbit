@@ -15,7 +15,7 @@ public class Main {
             if (args.length == 1 && "--preview-effects".equals(args[0])) {
                 EffectsPreview.launch();
             } else {
-                AppController.launch();
+                AppController.launch(args.length == 1 && "--setup-admin".equals(args[0]));
             }
         });
     }

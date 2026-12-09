@@ -53,7 +53,6 @@ public final class HomeScreen extends JPanel {
         add(howToPlay);
         for(Card c:cards) add(c);
         history.addActionListener(e -> ComingSoon.show(this));
-        questions.addActionListener(e -> ComingSoon.show(this));
         addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { position(); }
         });
@@ -63,6 +62,9 @@ public final class HomeScreen extends JPanel {
     }
     public void setOnHowToPlay(Runnable action) {
         howToPlay.addActionListener(e -> action.run());
+    }
+    public void setOnQuestionManagement(Runnable action) {
+        questions.addActionListener(e -> action.run());
     }
 
     private void loadRabbit() {
