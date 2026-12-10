@@ -3,6 +3,7 @@ package Controller;
 import Model.ActionResult;
 import Model.Game;
 import Model.GameplayEvent;
+import Model.GameHistoryCsvStore;
 import Model.Piece;
 import Model.Player;
 import Model.Question;
@@ -12,7 +13,10 @@ import View.GameScreen;
 import View.GameScreenObserver;
 import View.GameScreen.SquareEffect;
 
+import javax.swing.SwingUtilities;
 import java.awt.Color;
+import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -33,6 +37,8 @@ public final class GameplayController {
     private final GameScreen screen;
     private final GameScreenObserver observer;
     private final ToIntBiFunction<Question, String> chooseAnswer;
+    private final GameHistoryCsvStore history;
+    private boolean historySubmitted;
     private boolean busy;
     private boolean stopped;
 
@@ -40,11 +46,21 @@ public final class GameplayController {
         this(game, screen, screen::askQuestion);
     }
 
+    public GameplayController(Game game, GameScreen screen, GameHistoryCsvStore history) {
+        this(game, screen, screen::askQuestion, history);
+    }
+
     GameplayController(Game game, GameScreen screen,
             ToIntBiFunction<Question, String> chooseAnswer) {
+        this(game, screen, chooseAnswer, null);
+    }
+
+    private GameplayController(Game game, GameScreen screen,
+            ToIntBiFunction<Question, String> chooseAnswer, GameHistoryCsvStore history) {
         this.game = game;
         this.screen = screen;
         this.chooseAnswer = chooseAnswer;
+        this.history = history;
 
         this.observer = new GameScreenObserver(screen);
         game.addObserver(observer);
@@ -130,8 +146,10 @@ public final class GameplayController {
     }
 
     private void presentAction(List<GameplayEvent> events, int previousTurn) {
-        if (game.isOver())
+        if (game.isOver()) {
             screen.freezeTime();
+            saveCompletedGame();
+        }
         presentEvents(events, 0, () -> {
             screen.endMovement();
             if (game.getPendingQuestion() != null) {
@@ -140,6 +158,35 @@ public final class GameplayController {
                 finishPresentation(previousTurn, game.getMoveMessage());
             }
         });
+    }
+
+    private void saveCompletedGame() {
+        if (history == null || historySubmitted) return;
+        historySubmitted = true;
+        var timestamp = LocalDateTime.now();
+        var difficulty = game.getBoardGeometry().getDifficulty();
+        var rankings = game.getRankings().stream().map(Player::getName).toList();
+        long durationSeconds = screen.getElapsedSeconds();
+        Runnable markSaveFinished = history.registerPendingSave();
+        // The save belongs to the completed match and continues after the board closes.
+        Thread save = new Thread(() -> {
+            try {
+                history.saveCompletedGame(difficulty, timestamp, rankings, durationSeconds);
+            } catch (IOException | RuntimeException exception) {
+                System.getLogger(GameplayController.class.getName())
+                        .log(System.Logger.Level.WARNING, "Could not save completed game to history.", exception);
+                SwingUtilities.invokeLater(screen::showHistorySaveFailure);
+            } finally {
+                markSaveFinished.run();
+            }
+        }, "ludo-history-save");
+        save.setDaemon(false);
+        try {
+            save.start();
+        } catch (RuntimeException | Error exception) {
+            markSaveFinished.run();
+            throw exception;
+        }
     }
 
     private void answerQuestion(int previousTurn) {

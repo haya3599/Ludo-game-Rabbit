@@ -1,8 +1,13 @@
 package Controller;
 
+import Model.Difficulty;
+import Model.GameHistoryCsvStore;
+import Model.GameHistoryEntry;
+import View.GameHistoryScreen;
 import View.HomeScreen;
 import View.HowToPlayScreen;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -10,6 +15,8 @@ import javax.swing.JEditorPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
+import javax.swing.JLabel;
+import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import java.awt.CardLayout;
@@ -18,13 +25,177 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.awt.event.ComponentEvent;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class HomeScreensTest {
+    @TempDir Path historyDirectory;
+
+    @Test
+    void firstHistoryOpeningWaitsForSubmittedSave() throws Exception {
+        GameHistoryCsvStore history = new GameHistoryCsvStore(historyDirectory.resolve("game-history.csv"));
+        LocalDateTime finish = LocalDateTime.of(2026, 12, 10, 12, 34, 56);
+        JPanel cards = historyCards(history);
+        Runnable markSaveFinished = history.registerPendingSave();
+        var releaseSave = new CompletableFuture<Void>();
+        var save = releaseSave.thenRunAsync(() -> {
+            try {
+                history.saveCompletedGame(Difficulty.HARD, finish, List.of("Noa", "Safa"), 120);
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            } finally {
+                markSaveFinished.run();
+            }
+        });
+        try {
+            openHistory(cards);
+            // Give an unblocked reader time to show an empty file while the write is held.
+            Thread.sleep(250);
+            SwingUtilities.invokeAndWait(() -> assertTrue(hasHistoryMessage(cards, "Loading game history…")));
+        } finally {
+            releaseSave.complete(null);
+        }
+
+        save.get(5, TimeUnit.SECONDS);
+        awaitOnEdt(() -> descendants(find(cards, GameHistoryScreen.class)).anyMatch(JTable.class::isInstance));
+        SwingUtilities.invokeAndWait(() -> assertEquals(
+                List.of("10/12/2026 12:34:56", "Hard", "Noa", "Safa", "", "", "00:02:00"),
+                historyRow(find(cards, JTable.class), 0)));
+    }
+
+    @Test
+    void failedPendingSaveReleasesHistoryAndPreservesExistingRows() throws Exception {
+        GameHistoryCsvStore history = new GameHistoryCsvStore(historyDirectory.resolve("game-history.csv"));
+        LocalDateTime finish = LocalDateTime.of(2026, 12, 10, 12, 34, 56);
+        history.save(new GameHistoryEntry(Long.MAX_VALUE, Difficulty.EASY, finish, List.of("Mor", "Noy"), 59));
+        JPanel cards = historyCards(history);
+        Runnable markSaveFinished = history.registerPendingSave();
+        var releaseSave = new CompletableFuture<Void>();
+        var save = releaseSave.thenRunAsync(() -> {
+            try {
+                assertThrows(IOException.class,
+                        () -> history.saveCompletedGame(Difficulty.HARD, finish, List.of("Noa", "Safa"), 120));
+            } finally {
+                markSaveFinished.run();
+            }
+        });
+        try {
+            openHistory(cards);
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(hasHistoryMessage(cards, "Loading game history…"));
+                button(find(cards, GameHistoryScreen.class), "Back to Home").doClick(0);
+                assertTrue(find(cards, HomeScreen.class).isVisible());
+            });
+            openHistory(cards);
+        } finally {
+            releaseSave.complete(null);
+        }
+
+        save.get(5, TimeUnit.SECONDS);
+        awaitOnEdt(() -> descendants(find(cards, GameHistoryScreen.class)).anyMatch(JTable.class::isInstance));
+        SwingUtilities.invokeAndWait(() -> {
+            JTable table = find(cards, JTable.class);
+            assertEquals(1, table.getRowCount());
+            assertEquals("Mor", table.getValueAt(0, 2));
+        });
+    }
+
+    @Test
+    void opensEmptyHistoryReturnsHomeAndReloadsCompletedGames() throws Exception {
+        Path file = historyDirectory.resolve("game-history.csv");
+        GameHistoryCsvStore history = new GameHistoryCsvStore(file);
+        JPanel cards = historyCards(history);
+        openHistory(cards);
+        awaitOnEdt(() -> hasHistoryMessage(cards, "No completed games yet."));
+        assertFalse(Files.exists(file));
+        SwingUtilities.invokeAndWait(() -> {
+            GameHistoryScreen screen = find(cards, GameHistoryScreen.class);
+            assertTrue(screen.isVisible());
+            button(screen, "Back to Home").doClick(0);
+            assertTrue(find(cards, HomeScreen.class).isVisible());
+        });
+
+        LocalDateTime finish = LocalDateTime.of(2026, 12, 10, 12, 34, 56);
+        history.saveCompletedGame(Difficulty.EASY, finish.minusDays(1), List.of("Mor", "Noy"), 59);
+        history.saveCompletedGame(Difficulty.HARD, finish, List.of("Noa", "Safa", "Mor", "Noy"), 3_904);
+        history.saveCompletedGame(Difficulty.MEDIUM, finish, List.of("Safa", "Noa"), 60);
+        openHistory(cards);
+        awaitOnEdt(() -> descendants(find(cards, GameHistoryScreen.class)).anyMatch(JTable.class::isInstance));
+        SwingUtilities.invokeAndWait(() -> {
+            JTable table = find(cards, JTable.class);
+            assertEquals(3, table.getRowCount());
+            assertEquals(List.of("10/12/2026 12:34:56", "Medium", "Safa", "Noa", "", "", "00:01:00"),
+                    historyRow(table, 0));
+            assertEquals(List.of("10/12/2026 12:34:56", "Hard", "Noa", "Safa", "Mor", "Noy", "01:05:04"),
+                    historyRow(table, 1));
+            assertEquals("Easy", table.getValueAt(2, 1));
+            assertFalse(table.isCellEditable(0, 0));
+        });
+    }
+
+    @Test
+    void reportsHistoryReadErrorAndKeepsReturnHomeAvailable() throws Exception {
+        Path file = historyDirectory.resolve("game-history.csv");
+        Files.writeString(file, "unrecognized header");
+        JPanel cards = historyCards(new GameHistoryCsvStore(file));
+
+        openHistory(cards);
+        awaitOnEdt(() -> hasHistoryMessage(cards, "Game history could not be loaded."));
+        SwingUtilities.invokeAndWait(() -> {
+            button(find(cards, GameHistoryScreen.class), "Back to Home").doClick(0);
+            assertTrue(find(cards, HomeScreen.class).isVisible());
+        });
+        assertEquals("unrecognized header", Files.readString(file));
+    }
+
+    private static JPanel historyCards(GameHistoryCsvStore history) throws Exception {
+        CardLayout layout = new CardLayout();
+        JPanel cards = new JPanel(layout);
+        SwingUtilities.invokeAndWait(() -> HomeScreens.register((id, screen) -> {
+            descendants(cards).filter(child -> id.name().equals(child.getName())).findFirst()
+                    .ifPresent(cards::remove);
+            screen.setName(id.name());
+            cards.add(screen, id.name());
+        }, id -> layout.show(cards, id.name()), () -> {}, history));
+        return cards;
+    }
+
+    private static void openHistory(JPanel cards) throws Exception {
+        SwingUtilities.invokeAndWait(() -> button(find(cards, HomeScreen.class), "GAME HISTORY").doClick(0));
+    }
+
+    private static boolean hasHistoryMessage(JPanel cards, String message) {
+        return descendants(find(cards, GameHistoryScreen.class)).filter(JLabel.class::isInstance)
+                .map(JLabel.class::cast).anyMatch(label -> message.equals(label.getText()));
+    }
+
+    private static List<Object> historyRow(JTable table, int row) {
+        return java.util.stream.IntStream.range(0, table.getColumnCount())
+                .mapToObj(column -> table.getValueAt(row, column)).toList();
+    }
+
+    private static void awaitOnEdt(BooleanSupplier condition) {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            AtomicBoolean ready = new AtomicBoolean();
+            while (!ready.get()) {
+                SwingUtilities.invokeAndWait(() -> ready.set(condition.getAsBoolean()));
+                if (!ready.get()) Thread.sleep(10);
+            }
+        });
+    }
 
     @Test
     void opensHowToPlayReturnsHomeAndPreservesNewGameNavigation() throws Exception {
