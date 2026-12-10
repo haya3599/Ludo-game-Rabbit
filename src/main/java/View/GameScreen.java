@@ -73,6 +73,8 @@ public final class GameScreen extends JPanel {
 
     private final Timer clock;
     private final long startedAt = System.currentTimeMillis();
+    private long elapsedSeconds;
+    private final JLabel historySaveFailure = caption("This game could not be saved to history.");
 
     private Player displayedPlayer;
     private boolean finished;
@@ -99,6 +101,7 @@ public final class GameScreen extends JPanel {
     }
 
     public GameScreen(List<Player> players, BoardGeometry boardGeometry, EffectSettings settings, AudioManager audio) {
+        historySaveFailure.setVisible(false);
         this.settings = settings;
         this.audio = audio;
         board = new BoardPanel(boardGeometry);
@@ -1016,6 +1019,15 @@ public final class GameScreen extends JPanel {
         clock.stop();
     }
 
+    public long getElapsedSeconds() {
+        return elapsedSeconds;
+    }
+
+    public void showHistorySaveFailure() {
+        if (presentationDeactivated) return;
+        historySaveFailure.setVisible(true);
+    }
+
     private void applySettings() {
         board.setPreferences(settings.get());
         if (audio != null) audio.settingsChanged();
@@ -1130,6 +1142,7 @@ public final class GameScreen extends JPanel {
         home.addActionListener(event -> onLeave.run());
         results.add(Box.createVerticalStrut(16));
         results.add(home);
+        results.add(historySaveFailure);
 
         removeAll();
         setLayout(new GridBagLayout());
@@ -1151,9 +1164,9 @@ public final class GameScreen extends JPanel {
     }
 
     private void updateClock() {
-        long seconds = Math.max(0,
+        elapsedSeconds = Math.max(0,
                 (System.currentTimeMillis() - startedAt) / 1000);
-        timeLabel.setText(formatElapsed(seconds));
+        timeLabel.setText(formatElapsed(elapsedSeconds));
     }
 
     private static String formatElapsed(long seconds) {

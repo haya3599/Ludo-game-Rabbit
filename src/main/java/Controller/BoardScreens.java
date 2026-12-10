@@ -3,6 +3,7 @@ package Controller;
 
 import Model.Game;
 import Model.GameConfig;
+import Model.GameHistoryCsvStore;
 import View.GameScreen;
 import View.RoyalLeaveDialog;
 
@@ -19,14 +20,14 @@ public final class BoardScreens {
     private BoardScreens() {
     }
 
-    public static void register(AppController app) {
-        app.setGameStartHandler(config -> open(app, config));
+    public static void register(AppController app, GameHistoryCsvStore history) {
+        app.setGameStartHandler(config -> open(app, config, history));
     }
 
-    private static void open(AppController app, GameConfig config) {
+    private static void open(AppController app, GameConfig config, GameHistoryCsvStore history) {
         Game game = Game.start(config);
         GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry(), app.effectSettings(), app.audio());
-        GameplayController gameplay = new GameplayController(game, screen);
+        GameplayController gameplay = new GameplayController(game, screen, history);
         screen.setOnLeave(() -> gameplay.requestLeave(() -> RoyalLeaveDialog.confirm(screen), () -> app.show(ScreenId.HOME)));
 
         app.register(ScreenId.BOARD, screen);

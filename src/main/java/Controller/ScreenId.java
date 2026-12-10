@@ -8,5 +8,6 @@ public enum ScreenId {
     HOW_TO_PLAY,
     SETUP,
     BOARD,
-    ADMIN
+    ADMIN,
+    HISTORY
 }
