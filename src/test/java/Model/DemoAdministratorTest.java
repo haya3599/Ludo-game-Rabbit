@@ -4,37 +4,73 @@ import Model.AdminService.AccessDenied;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class DemoAdministratorTest {
-    private static final String DEMO_EMAIL = "demo.admin@ludo.example";
-    private static final String DEMO_PASSWORD = "LudoRoyal-Demo-Only!";
+    private static final String DEMO_EMAIL = "rabbit@gmail.com";
     private static final String CONFIGURED_EMAIL = "course-admin@example.test";
 
     @TempDir Path directory;
 
     @Test
-    void freshDatabaseHasOneDemoSuperAdminAndTheBundledQuestions() {
-        var administrators = new AdminService(LudoDatabase.openWithDemo(directory.resolve("fresh.sqlite3"),
-                name -> null), false);
-
-        assertFalse(administrators.needsInitialSetup());
-        var session = administrators.login(DEMO_EMAIL, DEMO_PASSWORD.toCharArray());
-        var account = administrators.requireRole(session, Role.SUPER_ADMIN);
-        assertTrue(account.active());
-        assertFalse(account.mustChangePassword());
-        assertEquals(List.of(account), administrators.listAdministrators(session));
-        assertEquals(30, new QuestionService(administrators).catalog(session, "", null).questions().size());
+    void normalLaunchSeedsTheSameDemoOnFreshAndUnclaimedDatabases() throws IOException {
+        Path unclaimed = directory.resolve("unclaimed.sqlite3");
+        LudoDatabase.openWithoutDemo(unclaimed);
+        for (Path path : List.of(directory.resolve("fresh.sqlite3"), unclaimed)) {
+            var database = LudoDatabase.openWithDemo(path, name -> null);
+            var administrators = new AdminService(database, false);
+            assertFalse(administrators.needsInitialSetup());
+            assertThrows(AccessDenied.class, () -> administrators.login(DEMO_EMAIL, "wrong".toCharArray()));
+            assertBundledDemo(database);
+            database.read(connection -> {
+                try (var query = connection.createStatement();
+                     var row = query.executeQuery("SELECT (SELECT COUNT(*) FROM administrators), "
+                             + "(SELECT COUNT(*) FROM questions)")) {
+                    assertTrue(row.next());
+                    assertEquals(1, row.getInt(1));
+                    assertEquals(30, row.getInt(2));
+                }
+                return null;
+            });
+        }
     }
 
     @Test
-    void configuredDemoPairWorksOnTwoFreshDatabasesWithIndependentSalts() {
+    void legacyEnvironmentCannotReplaceTheTeamPasswordOnFreshInstall() throws IOException {
+        String otherPassword = UUID.randomUUID().toString();
+        var environment = Map.of("LUDO_DEMO_ADMIN_EMAIL", " RABBIT@GMAIL.COM ",
+                "LUDO_DEMO_ADMIN_PASSWORD", otherPassword);
+        var database = LudoDatabase.openWithDemo(directory.resolve("same-email.sqlite3"), environment::get);
+        assertBundledDemo(database);
+        var service = new AdminService(database, false);
+        assertThrows(AccessDenied.class, () -> service.login(DEMO_EMAIL, otherPassword.toCharArray()));
+    }
+
+    @Test
+    void encodedDemoHashUsesStandardPasswordVerificationAndRejectsInvalidParameters() {
+        char[] password = UUID.randomUUID().toString().toCharArray();
+        var original = PasswordHash.create(password);
+        String salt = HexFormat.of().formatHex(original.salt());
+        String hash = HexFormat.of().formatHex(original.hash());
+        var decoded = PasswordHash.fromHex(salt, hash, original.iterations());
+        assertTrue(decoded.matches(password));
+        assertThrows(IllegalArgumentException.class, () -> PasswordHash.fromHex("", hash, original.iterations()));
+        assertThrows(IllegalArgumentException.class, () -> PasswordHash.fromHex(salt, hash, 1));
+        assertThrows(IllegalArgumentException.class, () -> PasswordHash.fromHex(salt, "x".repeat(64), 600_000));
+    }
+
+    @Test
+    void configuredDemoPairWorksOnTwoFreshDatabasesWithIndependentSalts() throws IOException {
         String password = UUID.randomUUID().toString();
         var environment = Map.of("LUDO_DEMO_ADMIN_EMAIL", CONFIGURED_EMAIL.toUpperCase(java.util.Locale.ROOT),
                 "LUDO_DEMO_ADMIN_PASSWORD", password);
@@ -44,10 +80,11 @@ class DemoAdministratorTest {
             var administrators = new AdminService(database, false);
             var session = administrators.login(CONFIGURED_EMAIL, password.toCharArray());
             assertEquals(CONFIGURED_EMAIL, administrators.requireRole(session, Role.SUPER_ADMIN).email());
-            assertThrows(AccessDenied.class, () -> administrators.login(DEMO_EMAIL, DEMO_PASSWORD.toCharArray()));
+            assertEquals(2, administrators.listAdministrators(session).size());
+            assertBundledDemo(database);
         }
-        PasswordHash firstHash = storedHash(first);
-        PasswordHash secondHash = storedHash(second);
+        PasswordHash firstHash = storedHash(first, CONFIGURED_EMAIL);
+        PasswordHash secondHash = storedHash(second, CONFIGURED_EMAIL);
         assertEquals(16, firstHash.salt().length);
         assertEquals(32, firstHash.hash().length);
         assertTrue(firstHash.iterations() >= 600_000);
@@ -58,11 +95,12 @@ class DemoAdministratorTest {
     @Test
     void reopeningPreservesChangedPasswordAdditionalAdminAndQuestionEdits() {
         Path file = directory.resolve("existing.sqlite3");
-        var original = new AdminService(LudoDatabase.openWithDemo(file, name -> null), false);
-        var demo = original.login(DEMO_EMAIL, DEMO_PASSWORD.toCharArray());
+        var original = new AdminService(LudoDatabase.openWithoutDemo(file), true);
+        char[] password = UUID.randomUUID().toString().toCharArray();
+        var demo = original.createInitialSuperAdmin("Original owner", DEMO_EMAIL, password);
         long demoId = original.currentAccount(demo).id();
         String changedPassword = UUID.randomUUID().toString();
-        var updated = original.changePassword(demo, DEMO_PASSWORD.toCharArray(), changedPassword.toCharArray());
+        var updated = original.changePassword(demo, password, changedPassword.toCharArray());
         long editorId = original.addAdministrator(updated, "Course editor", "editor@example.test", Role.ADMIN,
                 UUID.randomUUID().toString().toCharArray());
         var questions = new QuestionService(original);
@@ -72,10 +110,10 @@ class DemoAdministratorTest {
         questions.delete(updated, deletedId);
 
         var reopened = new AdminService(LudoDatabase.openWithDemo(file, name -> {
-            fail("Existing databases must ignore demo configuration");
+            fail("Existing databases must ignore first-install environment settings");
             return null;
         }), false);
-        assertThrows(AccessDenied.class, () -> reopened.login(DEMO_EMAIL, DEMO_PASSWORD.toCharArray()));
+        assertThrows(AccessDenied.class, () -> reopened.login(DEMO_EMAIL, password));
         var session = reopened.login(DEMO_EMAIL, changedPassword.toCharArray());
         assertEquals(demoId, reopened.currentAccount(session).id());
         assertEquals(List.of(demoId, editorId), reopened.listAdministrators(session).stream()
@@ -92,7 +130,7 @@ class DemoAdministratorTest {
     void preExistingUnclaimedDatabaseCanStillUseManualSetup() {
         Path file = directory.resolve("legacy.sqlite3");
         LudoDatabase.openWithoutDemo(file);
-        var legacy = new AdminService(LudoDatabase.openWithDemo(file, name -> null), true);
+        var legacy = new AdminService(LudoDatabase.openWithoutDemo(file), true);
 
         assertTrue(legacy.needsInitialSetup());
         var session = legacy.createInitialSuperAdmin("Course owner", CONFIGURED_EMAIL,
@@ -113,17 +151,102 @@ class DemoAdministratorTest {
         var recovered = new AdminService(LudoDatabase.openWithDemo(file,
                 Map.of("LUDO_DEMO_ADMIN_EMAIL", CONFIGURED_EMAIL, "LUDO_DEMO_ADMIN_PASSWORD", password)::get), false);
         var session = recovered.login(CONFIGURED_EMAIL, password.toCharArray());
-        assertEquals(1, recovered.listAdministrators(session).size());
+        assertEquals(2, recovered.listAdministrators(session).size());
         assertEquals(30, new QuestionService(recovered).catalog(session, "", null).questions().size());
     }
 
-    private static PasswordHash storedHash(LudoDatabase database) {
+    @Test
+    void upgradeAddsMissingDemoOnceWithoutReplacingLegacyData() throws IOException {
+        Path path = directory.resolve("upgrade.sqlite3");
+        var original = new AdminService(LudoDatabase.openWithoutDemo(path), true);
+        char[] password = UUID.randomUUID().toString().toCharArray();
+        String legacyEmail = "demo.admin@ludo.example";
+        var owner = original.createInitialSuperAdmin("Legacy owner", legacyEmail, password);
+        var questions = new QuestionService(original);
+        questions.update(owner, 1, question("Edited before upgrade"));
+        questions.delete(owner, 2);
+        var before = questions.catalog(owner, "", null);
+        var oldAccount = original.currentAccount(owner);
+
+        for (int launch = 0; launch < 2; launch++) {
+            var database = LudoDatabase.openWithDemo(path, name -> null);
+            assertBundledDemo(database);
+            var service = new AdminService(database, false);
+            var session = service.login(legacyEmail, password);
+            assertEquals(oldAccount, service.currentAccount(session));
+            assertEquals(2, service.listAdministrators(session).size());
+            assertEquals(before.questions().stream().map(QuestionService.Entry::id).toList(),
+                    new QuestionService(service).catalog(session, "", null).questions().stream()
+                            .map(QuestionService.Entry::id).toList());
+            assertEquals(1, new QuestionService(service).catalog(session, "Edited before upgrade", null)
+                    .questions().size());
+        }
+    }
+
+    @Test
+    void matchingEmailKeepsDisabledTemporaryAdminAcrossLaunchesRegardlessOfCase() {
+        Path path = directory.resolve("disabled.sqlite3");
+        var database = LudoDatabase.openWithoutDemo(path);
+        var original = new AdminService(database, true);
+        var owner = original.createInitialSuperAdmin("Owner", CONFIGURED_EMAIL,
+                UUID.randomUUID().toString().toCharArray());
+        char[] temporary = UUID.randomUUID().toString().toCharArray();
+        long id = original.addAdministrator(owner, "Existing editor", DEMO_EMAIL, Role.ADMIN, temporary);
+        original.setActive(owner, id, false);
+        database.write(connection -> {
+            try (var query = connection.prepareStatement("UPDATE administrators SET email = upper(email) WHERE id = ?")) {
+                query.setLong(1, id);
+                return query.executeUpdate();
+            }
+        });
+        var before = original.listAdministrators(owner);
+        var reopened = new AdminService(LudoDatabase.openWithDemo(path, name -> null), false);
+        assertEquals(before, original.listAdministrators(owner));
+        assertThrows(AccessDenied.class, () -> reopened.login(DEMO_EMAIL, temporary));
+        original.setActive(owner, id, true);
+        var editor = reopened.login(DEMO_EMAIL, temporary);
+        assertTrue(reopened.currentAccount(editor).mustChangePassword());
+        assertEquals(Role.ADMIN, reopened.currentAccount(editor).role());
+        assertThrows(AccessDenied.class, () -> new QuestionService(reopened).catalog(editor, "", null));
+    }
+
+    private static void assertBundledDemo(LudoDatabase database) throws IOException {
+        var config = new Properties();
+        try (var input = DemoAdministratorTest.class.getResourceAsStream("/demo-admin.properties")) {
+            assertNotNull(input);
+            config.load(input);
+        }
+        assertEquals(DEMO_EMAIL, config.getProperty("email"));
+        assertEquals(Set.of("email", "salt", "hash", "iterations"), config.stringPropertyNames());
+        var password = storedHash(database, DEMO_EMAIL);
+        assertEquals(600_000, password.iterations());
+        assertEquals(config.getProperty("salt"), HexFormat.of().formatHex(password.salt()));
+        assertEquals(config.getProperty("hash"), HexFormat.of().formatHex(password.hash()));
+        database.read(connection -> {
+            try (var query = connection.prepareStatement("SELECT * FROM administrators WHERE email = ?")) {
+                query.setString(1, DEMO_EMAIL);
+                try (var row = query.executeQuery()) {
+                    assertTrue(row.next());
+                    assertEquals("SUPER_ADMIN", row.getString("role"));
+                    assertTrue(row.getBoolean("active"));
+                    assertFalse(row.getBoolean("must_change_password"));
+                    assertEquals(0, row.getLong("credential_version"));
+                    assertFalse(row.next());
+                }
+            }
+            return null;
+        });
+    }
+
+    private static PasswordHash storedHash(LudoDatabase database, String email) {
         return database.read(connection -> {
-            try (var statement = connection.createStatement();
-                 var row = statement.executeQuery("SELECT password_salt, password_hash, password_iterations "
-                         + "FROM administrators")) {
-                assertTrue(row.next());
-                return new PasswordHash(row.getBytes(1), row.getBytes(2), row.getInt(3));
+            try (var statement = connection.prepareStatement("SELECT password_salt, password_hash, password_iterations "
+                    + "FROM administrators WHERE email = ?")) {
+                statement.setString(1, email);
+                try (var row = statement.executeQuery()) {
+                    assertTrue(row.next());
+                    return new PasswordHash(row.getBytes(1), row.getBytes(2), row.getInt(3));
+                }
             }
         });
     }

@@ -60,6 +60,14 @@ public final class AdminService {
         return insert(connection, name(name), email(email), Role.SUPER_ADMIN, PasswordHash.create(password), false);
     }
 
+    static void ensureDemoSuperAdmin(Connection connection, String email, PasswordHash password) throws SQLException {
+        String address = email(email);
+        // Initialization holds an IMMEDIATE write transaction. Even a disabled account owns its email.
+        if (byEmail(connection, address) == null) {
+            insert(connection, "Demo Administrator", address, Role.SUPER_ADMIN, password, false);
+        }
+    }
+
     public synchronized Session login(String email, char[] password) {
         if (clock.millis() < retryAfter) {
             throw new AccessDenied("Too many unsuccessful attempts. Wait a moment and try again.");

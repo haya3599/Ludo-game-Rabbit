@@ -53,14 +53,14 @@ public final class LudoDatabase {
     }
 
     static LudoDatabase openWithDemo(Path path, Function<String, String> environment) {
-        return initialize(path, connection -> DemoAdministrator.seed(connection, environment));
+        return initialize(path, environment);
     }
 
     static LudoDatabase openWithoutDemo(Path path) {
-        return initialize(path, connection -> null);
+        return initialize(path, null);
     }
 
-    private static LudoDatabase initialize(Path path, SqlWork<Void> seedAdministrator) {
+    private static LudoDatabase initialize(Path path, Function<String, String> demoEnvironment) {
         LudoDatabase database = new LudoDatabase(path);
         if (database.file.getParent() == null) {
             throw new StorageException("Choose a file path for the Ludo database.", null);
@@ -80,10 +80,12 @@ public final class LudoDatabase {
                 if (version == 0) {
                     install(connection);
                     QuestionBank.importSeed(connection);
-                    seedAdministrator.run(connection);
                     statement.executeUpdate("PRAGMA user_version = " + SCHEMA_VERSION);
                 } else if (version != SCHEMA_VERSION) {
                     throw new StorageException("This Ludo database uses a different schema version.", null);
+                }
+                if (demoEnvironment != null) {
+                    DemoAdministrator.seed(connection, demoEnvironment, version == 0);
                 }
             }
             return null;
