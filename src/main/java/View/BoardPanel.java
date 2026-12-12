@@ -8,6 +8,7 @@ import Model.PlayerColor;
 
 import javax.swing.JPanel;
 import java.awt.BasicStroke;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -17,38 +18,73 @@ import java.awt.GradientPaint;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Draws the Easy board from {@link BoardGeometry}. It does not decide whether
+ * Draws the match board from {@link BoardGeometry}. It does not decide whether
  * a move is legal; the controller reports which pieces may be selected.
  */
 public final class BoardPanel extends JPanel {
 
+    private final BoardGeometry geometry;
+    private final Set<GridPoint> sharedTrack;
+    private final BoardEffects effects = new BoardEffects();
     private List<Player> players = List.of();
     private List<Piece> highlights = List.of();
+    private Map<Piece, List<GridPoint>> paths = Map.of();
+    private Map<Piece, GridPoint> visualPositions = Map.of();
+    private BoardEffects.Pawn moving;
+    private PlayerColor activeCastle;
+    private PlayerColor previousCastle;
+    private long castleChanged;
+    private Piece hovered;
+    private boolean reducedMotion;
+    private boolean previewEnabled = true;
     private Consumer<Piece> onPieceSelected = piece -> { };
     private int originX;
     private int originY;
     private int cell;
 
     public BoardPanel() {
+        this(BoardGeometry.easy());
+    }
+
+    public BoardPanel(BoardGeometry geometry) {
+        this.geometry = geometry;
+        sharedTrack = Set.copyOf(geometry.getTrack());
         setPreferredSize(new Dimension(780, 780));
-        setBackground(new Color(247, 242, 233));
-        addMouseListener(new java.awt.event.MouseAdapter() {
+        setOpaque(false);
+        MouseAdapter mouse = new MouseAdapter() {
             @Override
-            public void mouseClicked(java.awt.event.MouseEvent event) {
+            public void mouseClicked(MouseEvent event) {
+                if (!visualPositions.isEmpty()) return;
                 Piece piece = pieceAt(event.getX(), event.getY());
                 if (piece != null) {
                     onPieceSelected.accept(piece);
                 }
             }
-        });
+
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                Piece piece = highlights.isEmpty() ? null : pieceAt(event.getX(), event.getY());
+                setHovered(piece != null && highlights.contains(piece) ? piece : null);
+            }
+
+            @Override
+            public void mouseExited(MouseEvent event) {
+                setHovered(null);
+            }
+        };
+        addMouseListener(mouse);
+        addMouseMotionListener(mouse);
     }
 
     public void setPlayers(List<Player> players) {
@@ -58,6 +94,75 @@ public final class BoardPanel extends JPanel {
 
     public void setHighlights(List<Piece> highlights) {
         this.highlights = List.copyOf(highlights);
+        if (hovered != null && !this.highlights.contains(hovered)) setHovered(null);
+        repaint();
+    }
+
+    void setPaths(Map<Piece, List<GridPoint>> paths) {
+        this.paths = paths;
+        repaint();
+    }
+
+    void setPreferences(EffectSettings.Values settings) {
+        reducedMotion = settings.reducedMotion();
+        previewEnabled = settings.preview();
+        repaint();
+    }
+
+    void activateCastle(PlayerColor color) {
+        if (activeCastle == color) return;
+        previousCastle = activeCastle;
+        activeCastle = color;
+        castleChanged = System.nanoTime();
+        repaint();
+    }
+
+    void beginSequence() {
+        Map<Piece, GridPoint> snapshot = new LinkedHashMap<>();
+        allPieces().forEach(piece -> snapshot.put(piece, BoardGeometry.cellFor(piece)));
+        visualPositions = snapshot;
+        setHovered(null);
+    }
+
+    void setPawnFrame(BoardEffects.Pawn frame) {
+        moving = frame;
+        repaint();
+    }
+
+    void arrive(Piece piece, GridPoint square) {
+        visualPositions.put(piece, square);
+        moving = null;
+        repaint();
+    }
+
+    void endSequence() {
+        moving = null;
+        visualPositions = Map.of();
+        repaint();
+    }
+
+    void flash(GridPoint square, Color color, GameScreen.SquareEffect shape, int duration) {
+        effects.flash(square, color, shape, duration);
+        repaint();
+    }
+
+    boolean tick(long now) {
+        boolean flashesWereVisible = effects.tick(now);
+        boolean pulsing = !reducedMotion && (!highlights.isEmpty() || now - castleChanged < 1_150_000_000L);
+        if (flashesWereVisible || pulsing) repaint();
+        return flashesWereVisible || pulsing;
+    }
+
+    void cancelEffects() {
+        effects.clear();
+        setHighlights(List.of());
+        setPaths(Map.of());
+        endSequence();
+    }
+
+    private void setHovered(Piece piece) {
+        if (piece == hovered) return;
+        hovered = piece;
         repaint();
     }
 
@@ -72,10 +177,7 @@ public final class BoardPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         // Warm pearl canvas, no black gutters.
-        g2.setPaint(new GradientPaint(0, 0, new Color(255, 253, 247),
-                getWidth(), getHeight(), new Color(232, 220, 199)));
-        g2.fillRect(0, 0, getWidth(), getHeight());
-        int side = cell * BoardGeometry.GRID_SIZE;
+        int side = cell * geometry.getGridSize();
         g2.setColor(new Color(159, 120, 66, 30));
         g2.fillRoundRect(originX - 7, originY + 7, side + 14, side + 10, 24, 24);
         g2.setPaint(new GradientPaint(originX, originY, new Color(251, 247, 238),
@@ -88,14 +190,20 @@ public final class BoardPanel extends JPanel {
         paintTrack(g2);
         paintHomeLanes(g2);
         paintCenter(g2);
-        paintPieces(g2);
+        paintCastleLighting(g2);
+        paintPreview(g2);
+        effects.paint(g2, originX, originY, cell, reducedMotion);
+        Map<GridPoint, List<Piece>> grouped = groupPieces();
+        paintPieces(g2, grouped);
+        paintBlocks(g2, grouped);
+        paintMovingPawn(g2);
         g2.dispose();
     }
 
     private void updateLayout() {
         int available = Math.max(0, Math.min(getWidth(), getHeight()) - 24);
-        cell = Math.max(1, available / BoardGeometry.GRID_SIZE);
-        int used = cell * BoardGeometry.GRID_SIZE;
+        cell = Math.max(1, available / geometry.getGridSize());
+        int used = cell * geometry.getGridSize();
         originX = (getWidth() - used) / 2;
         originY = (getHeight() - used) / 2;
     }
@@ -103,7 +211,7 @@ public final class BoardPanel extends JPanel {
     /** Four richly colored enamel courts set into an ivory and brass board. */
     private void paintYards(Graphics2D g2) {
         for (PlayerColor color : PlayerColor.values()) {
-            GridPoint origin = BoardGeometry.yardOrigin(color);
+            GridPoint origin = geometry.getYardOrigin(color);
             int x = originX + origin.column() * cell;
             int y = originY + origin.row() * cell;
             int size = cell * BoardGeometry.YARD_SIZE;
@@ -198,25 +306,40 @@ public final class BoardPanel extends JPanel {
     }
 
     private void paintTrack(Graphics2D g2) {
-        List<GridPoint> track = BoardGeometry.track();
+        List<GridPoint> track = geometry.getTrack();
         for (int index = 0; index < track.size(); index++) {
-            PlayerColor start = BoardGeometry.startingColor(index);
+            GridPoint point = track.get(index);
+            PlayerColor start = geometry.getStartingColor(index);
             Color fill = start == null ? new Color(246, 238, 217) : royal(start);
-            fillCell(g2, track.get(index), fill, new Color(194, 152, 77));
+            fillCell(g2, point, fill, new Color(194, 152, 77));
             if (start != null) {
                 Color marker = start == PlayerColor.YELLOW ? new Color(29, 24, 22) : new Color(255, 231, 167);
-                drawMarker(g2, track.get(index), "★", marker);
+                drawMarker(g2, point, "#", marker);
             }
-            PlayerColor arrow = BoardGeometry.arrowColor(index);
+            BoardGeometry.SpecialSquare special = geometry.getSpecialSquare(index);
+            if (special != null) {
+                paintSpecialSquare(g2, point, special);
+            }
+            BoardGeometry.Arrow arrow = geometry.getArrow(index);
             if (arrow != null) {
-                drawArrow(g2, track.get(index), arrow);
+                drawArrow(g2, point, arrow);
             }
+        }
+    }
+
+    private void paintSpecialSquare(Graphics2D g2, GridPoint point, BoardGeometry.SpecialSquare special) {
+        switch (special) {
+            case STAR -> drawMarker(g2, point, "★", new Color(95, 68, 37));
+            case EASY_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.GREEN));
+            case MEDIUM_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.YELLOW));
+            case HARD_QUESTION -> drawMarker(g2, point, "?", royal(PlayerColor.RED));
+            case SURPRISE -> drawMarker(g2, point, "!", new Color(87, 40, 127));
         }
     }
 
     private void paintHomeLanes(Graphics2D g2) {
         for (PlayerColor color : PlayerColor.values()) {
-            List<GridPoint> lane = BoardGeometry.homeLane(color);
+            List<GridPoint> lane = geometry.getHomeLane(color);
             for (int index = 0; index < lane.size(); index++) {
                 Color fill = index == lane.size() - 1 ? royal(color) : mix(royal(color), Color.WHITE, .28);
                 fillCell(g2, lane.get(index), fill, new Color(194, 152, 77));
@@ -224,40 +347,180 @@ public final class BoardPanel extends JPanel {
         }
     }
 
+    /** Four enamel triangles and a crowned gold medallion at the finish. */
     private void paintCenter(Graphics2D g2) {
-        int x = originX + 7 * cell;
-        int y = originY + 7 * cell;
-        int cx = x + cell / 2;
-        int cy = y + cell / 2;
-        Path2D gem = new Path2D.Double();
-        gem.moveTo(cx, y + 2);
-        gem.lineTo(x + cell - 2, cy);
-        gem.lineTo(cx, y + cell - 2);
-        gem.lineTo(x + 2, cy);
-        gem.closePath();
-        g2.setPaint(new GradientPaint(x, y, new Color(255, 231, 172),
-                x + cell, y + cell, new Color(172, 124, 56)));
-        g2.fill(gem);
-        g2.setColor(new Color(255, 248, 224));
-        g2.setStroke(new BasicStroke(Math.max(1f, cell * .04f)));
-        g2.draw(gem);
-        int r = Math.max(5, cell / 4);
-        g2.setColor(new Color(112, 77, 39));
-        g2.fillOval(cx-r, cy-r, 2*r, 2*r);
-        g2.setColor(new Color(244, 205, 130));
-        g2.setStroke(new BasicStroke(Math.max(1f, cell*.035f)));
-        g2.drawOval(cx-r, cy-r, 2*r, 2*r);
-        g2.setFont(new Font(Font.SERIF, Font.BOLD, Math.max(10, cell / 3)));
-        String star = "★";
-        int w = g2.getFontMetrics().stringWidth(star);
-        g2.drawString(star, cx-w/2, cy+g2.getFontMetrics().getAscent()/3);
+        int middle = geometry.getGridSize() / 2;
+        int x = originX + (middle - 1) * cell;
+        int y = originY + (middle - 1) * cell;
+        int size = 3 * cell;
+        int cx = x + size / 2;
+        int cy = y + size / 2;
+
+        Graphics2D c = (Graphics2D) g2.create();
+        c.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        c.setColor(new Color(83, 53, 24, 65));
+        c.fillRect(x + 2, y + 3, size, size);
+
+        Color[] colors = new Color[4];
+        for (PlayerColor color : PlayerColor.values()) {
+            List<GridPoint> lane = geometry.getHomeLane(color);
+            GridPoint end = lane.get(lane.size() - 1);
+            int side = end.row() < middle ? 0 : end.column() > middle ? 1 : end.row() > middle ? 2 : 3;
+            colors[side] = royal(color);
+        }
+        int[][] edges = {
+            {x, y, x + size, y},
+            {x + size, y, x + size, y + size},
+            {x + size, y + size, x, y + size},
+            {x, y + size, x, y}
+        };
+        for (int i = 0; i < 4; i++) {
+            Path2D triangle = new Path2D.Double();
+            triangle.moveTo(edges[i][0], edges[i][1]);
+            triangle.lineTo(edges[i][2], edges[i][3]);
+            triangle.lineTo(cx, cy);
+            triangle.closePath();
+            c.setPaint(new GradientPaint(edges[i][0], edges[i][1],
+                    mix(colors[i], Color.WHITE, .25), cx, cy,
+                    mix(colors[i], Color.BLACK, .25)));
+            c.fill(triangle);
+        }
+
+        float border = Math.max(1.5f, size * .012f);
+        c.setStroke(new BasicStroke(border));
+        c.setColor(new Color(248, 217, 144));
+        c.drawLine(x, y, x + size, y + size);
+        c.drawLine(x + size, y, x, y + size);
+        c.drawRect(x, y, size - 1, size - 1);
+
+        int radius = Math.max(12, (int) (size * .18));
+        c.setColor(new Color(45, 26, 17, 80));
+        c.fillOval(cx - radius + 2, cy - radius + 4, 2 * radius, 2 * radius);
+        c.setPaint(new GradientPaint(cx - radius, cy - radius,
+                new Color(255, 246, 199), cx + radius, cy + radius,
+                new Color(159, 103, 33)));
+        c.fillOval(cx - radius, cy - radius, 2 * radius, 2 * radius);
+        int inner = radius - Math.max(3, size / 30);
+        c.setPaint(new GradientPaint(cx - inner, cy - inner,
+                new Color(42, 41, 37), cx + inner, cy + inner,
+                new Color(11, 19, 22)));
+        c.fillOval(cx - inner, cy - inner, inner * 2, inner * 2);
+
+        Graphics2D crown = (Graphics2D) c.create();
+        crown.translate(cx, cy + size * .012);
+        crown.scale(size / 210.0, size / 210.0);
+        Path2D shape = new Path2D.Double();
+        shape.moveTo(-17, -7);
+        shape.lineTo(-20, -16);
+        shape.lineTo(-10, -11);
+        shape.lineTo(-6, -20);
+        shape.lineTo(0, -11);
+        shape.lineTo(6, -20);
+        shape.lineTo(10, -11);
+        shape.lineTo(20, -16);
+        shape.lineTo(17, -7);
+        shape.lineTo(14, 9);
+        shape.lineTo(-14, 9);
+        shape.closePath();
+        crown.setPaint(new GradientPaint(-14, -18, new Color(255, 246, 182),
+                16, 10, new Color(194, 127, 39)));
+        crown.fill(shape);
+        crown.setColor(new Color(255, 236, 158));
+        crown.setStroke(new BasicStroke(1.3f));
+        crown.draw(shape);
+        crown.setPaint(new GradientPaint(-15, 8, new Color(255, 241, 176),
+                15, 15, new Color(158, 98, 31)));
+        crown.fillRoundRect(-17, 7, 34, 7, 3, 3);
+        for (int jewelX : new int[]{-9, 0, 9}) {
+            crown.setColor(jewelX == 0 ? new Color(173, 40, 59)
+                    : new Color(32, 118, 117));
+            crown.fillOval(jewelX - 2, -3, 4, 4);
+        }
+        crown.dispose();
+        c.dispose();
     }
 
-    private void paintPieces(Graphics2D g2) {
-        Map<GridPoint, List<Piece>> grouped = groupPieces();
+    private void paintCastleLighting(Graphics2D g) {
+        double change = reducedMotion ? 1 : Math.min(1, (System.nanoTime() - castleChanged) / 450_000_000.0);
+        paintCastleOutline(g, previousCastle, 1 - change);
+        paintCastleOutline(g, activeCastle, change);
+    }
+
+    private void paintCastleOutline(Graphics2D g, PlayerColor color, double strength) {
+        if (color == null || strength <= 0) return;
+        GridPoint origin = geometry.getYardOrigin(color);
+        int size = cell * BoardGeometry.YARD_SIZE;
+        int x = originX + origin.column() * cell;
+        int y = originY + origin.row() * cell;
+        g.setStroke(new BasicStroke(Math.max(2f, cell * .09f)));
+        g.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, (int) (68 * strength)));
+        g.draw(BoardEffects.outline(x + 3, y + 3, size - 6, size - 6, 14));
+        g.setStroke(new BasicStroke(1.8f));
+        g.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, (int) (224 * strength)));
+        g.draw(BoardEffects.outline(x + 3, y + 3, size - 6, size - 6, 14));
+    }
+
+    private void paintPreview(Graphics2D g) {
+        if (hovered == null || !previewEnabled) return;
+        List<GridPoint> path = paths.get(hovered);
+        if (path == null || path.size() < 2) return;
+        for (GridPoint square : path.subList(1, path.size())) {
+            Point center = squareCenter(square);
+            g.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, 150));
+            g.setStroke(new BasicStroke(1.4f));
+            g.draw(BoardEffects.outline(center.x - cell * .42, center.y - cell * .42, cell * .84, cell * .84, 7));
+        }
+        Point destination = squareCenter(path.get(path.size() - 1));
+        g.setColor(BoardEffects.GOLD);
+        g.setStroke(new BasicStroke(2.3f));
+        g.draw(BoardEffects.outline(destination.x - cell * .38, destination.y - cell * .38, cell * .76, cell * .76, 7));
+    }
+
+    private void paintBlocks(Graphics2D g, Map<GridPoint, List<Piece>> grouped) {
+        for (Map.Entry<GridPoint, List<Piece>> entry : grouped.entrySet()) {
+            List<Piece> stack = entry.getValue();
+            if (stack.size() < 2 || !sharedTrack.contains(entry.getKey())) continue;
+            boolean block = stack.stream().anyMatch(piece -> stack.stream()
+                    .anyMatch(other -> other != piece && other.getOwner() == piece.getOwner()));
+            if (!block) continue;
+            Point center = squareCenter(entry.getKey());
+            double radius = cell * .12;
+            g.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, 120));
+            g.setStroke(new BasicStroke(1.1f));
+            g.draw(BoardEffects.outline(center.x - cell * .43, center.y - cell * .43, cell * .86, cell * .86, 7));
+            double x = center.x + cell * .14;
+            double y = center.y + cell * .26;
+            g.setColor(new Color(71, 37, 79));
+            g.fill(BoardEffects.outline(x - 3, y - 2, 3.8 * radius + 6, 2 * radius + 4, 6));
+            g.setColor(BoardEffects.GOLD);
+            g.draw(new Ellipse2D.Double(x, y, 2 * radius, 2 * radius));
+            g.draw(new Ellipse2D.Double(x + 1.45 * radius, y, 2 * radius, 2 * radius));
+        }
+    }
+
+    private void paintMovingPawn(Graphics2D source) {
+        if (moving == null) return;
+        Point from = squareCenter(moving.from());
+        Point to = squareCenter(moving.to());
+        double progress = moving.progress();
+        Graphics2D g = (Graphics2D) source.create();
+        if (moving.fade()) {
+            g.setComposite(AlphaComposite.SrcOver.derive((float) Math.abs(2 * progress - 1)));
+            paintPiece(g, moving.piece(), progress < .5 ? from : to);
+        } else {
+            double eased = progress * progress * (3 - 2 * progress);
+            int x = (int) Math.round(from.x + (to.x - from.x) * eased);
+            int y = (int) Math.round(from.y + (to.y - from.y) * eased - Math.sin(Math.PI * progress) * cell * .15);
+            paintPiece(g, moving.piece(), new Point(x, y));
+        }
+        g.dispose();
+    }
+
+    private void paintPieces(Graphics2D g2, Map<GridPoint, List<Piece>> grouped) {
         for (List<Piece> stack : grouped.values()) {
             for (int index = 0; index < stack.size(); index++) {
-                paintPiece(g2, stack.get(index), centerOf(stack, index));
+                Piece piece = stack.get(index);
+                if (moving == null || moving.piece() != piece) paintPiece(g2, piece, centerOf(stack, index));
             }
         }
     }
@@ -269,6 +532,15 @@ public final class BoardPanel extends JPanel {
         p.translate(center.x, center.y);
         p.scale(cell / 60.0, cell / 60.0);
         p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        if (highlights.contains(piece)) {
+            double wave = reducedMotion ? .5 : .5 + .5 * Math.sin(System.nanoTime() / 240_000_000.0);
+            int emphasis = hovered == piece ? 70 : 0;
+            p.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, (int) (62 + 52 * wave) + emphasis));
+            p.fillOval(-27, -35, 54, 68);
+            p.setColor(BoardEffects.withAlpha(BoardEffects.GOLD, (int) (162 + 70 * wave) + emphasis));
+            p.setStroke(new BasicStroke(hovered == piece ? 3.2f : 2.2f));
+            p.drawOval(-26, -34, 52, 66);
+        }
         p.setColor(new Color(73, 51, 31, 80));
         p.fillOval(-20, 19, 43, 12);
         p.setPaint(new GradientPaint(-19, 13, new Color(255, 238, 187),
@@ -297,13 +569,6 @@ public final class BoardPanel extends JPanel {
         p.drawOval(-12, -29, 24, 24);
         p.setColor(new Color(255, 255, 255, 170));
         p.fillOval(-7, -24, 7, 5);
-        if (highlights.contains(piece)) {
-            p.setColor(new Color(255, 207, 78, 90));
-            p.fillOval(-27, -35, 54, 68);
-            p.setColor(new Color(205, 146, 54));
-            p.setStroke(new BasicStroke(3.1f));
-            p.drawRoundRect(-25, -34, 50, 66, 15, 15);
-        }
         p.dispose();
     }
 
@@ -336,57 +601,46 @@ public final class BoardPanel extends JPanel {
         g2.drawString(text, x, y);
     }
 
-    private void drawArrow(Graphics2D g2, GridPoint point, PlayerColor color) {
+    private void drawArrow(Graphics2D g2, GridPoint point, BoardGeometry.Arrow arrow) {
         int cx = originX + point.column() * cell + cell / 2;
         int cy = originY + point.row() * cell + cell / 2;
         int arm = Math.max(4, cell / 5);
-        Path2D arrow = new Path2D.Double();
-        switch (color) {
-            case RED -> {
-                arrow.moveTo(cx, cy - arm);
-                arrow.lineTo(cx - arm, cy + arm);
-                arrow.lineTo(cx + arm, cy + arm);
-            }
-            case GREEN -> {
-                arrow.moveTo(cx + arm, cy);
-                arrow.lineTo(cx - arm, cy - arm);
-                arrow.lineTo(cx - arm, cy + arm);
-            }
-            case YELLOW -> {
-                arrow.moveTo(cx, cy + arm);
-                arrow.lineTo(cx - arm, cy - arm);
-                arrow.lineTo(cx + arm, cy - arm);
-            }
-            case BLUE -> {
-                arrow.moveTo(cx - arm, cy);
-                arrow.lineTo(cx + arm, cy - arm);
-                arrow.lineTo(cx + arm, cy + arm);
-            }
-        }
-        arrow.closePath();
-        g2.setColor(awt(color).darker());
-        g2.fill(arrow);
+        int dx = (arrow.destination().column() - point.column()) * arm;
+        int dy = (arrow.destination().row() - point.row()) * arm;
+        Path2D shape = new Path2D.Double();
+        shape.moveTo(cx + dx, cy + dy);
+        shape.lineTo(cx - dx - dy, cy - dy + dx);
+        shape.lineTo(cx - dx + dy, cy - dy - dx);
+        shape.closePath();
+        g2.setColor(awt(arrow.color()).darker());
+        g2.fill(shape);
     }
 
     private Map<GridPoint, List<Piece>> groupPieces() {
         Map<GridPoint, List<Piece>> grouped = new LinkedHashMap<>();
         for (Piece piece : allPieces()) {
-            grouped.computeIfAbsent(BoardGeometry.cellFor(piece), ignored -> new ArrayList<>()).add(piece);
+            grouped.computeIfAbsent(visibleSquare(piece), ignored -> new ArrayList<>()).add(piece);
         }
         return grouped;
     }
 
     private Point centerOf(List<Piece> stack, int index) {
-        Piece piece = stack.get(index);
-        GridPoint point = BoardGeometry.cellFor(piece);
-        int baseX = originX + point.column() * cell + cell / 2;
-        int baseY = originY + point.row() * cell + cell / 2;
+        Point center = squareCenter(visibleSquare(stack.get(index)));
         if (stack.size() == 1) {
-            return new Point(baseX, baseY);
+            return center;
         }
         int spread = Math.max(3, cell / 6);
         int offset = (index - (stack.size() - 1) / 2) * spread;
-        return new Point(baseX + offset, baseY + (index % 2 == 0 ? -offset / 2 : offset / 2));
+        return new Point(center.x + offset, center.y + (index % 2 == 0 ? -offset / 2 : offset / 2));
+    }
+
+    private GridPoint visibleSquare(Piece piece) {
+        GridPoint position = visualPositions.get(piece);
+        return position == null ? BoardGeometry.cellFor(piece) : position;
+    }
+
+    private Point squareCenter(GridPoint square) {
+        return new Point(originX + square.column() * cell + cell / 2, originY + square.row() * cell + cell / 2);
     }
 
     private Piece pieceAt(int mouseX, int mouseY) {
