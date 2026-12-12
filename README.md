@@ -66,30 +66,13 @@ The sound cues and the instrumental loop in `src/main/resources/audio` were synt
 
 ## Question and administrator management
 
-Launch the executable JAR normally. On first launch with a new database, Ludo creates the demo Super Admin automatically. Open **Question Management** from Home and use this public course demo login.
+Launch the game normally and choose **Question Management** on the home screen. Sign in as **`rabbit@gmail.com`** with the demo password shared privately by Team RABBIT. Choose **Open Question Bank**. No environment variables, setup flag, or extra commands are required.
 
-| Field | Demo value |
-| --- | --- |
-| Email | `demo.admin@ludo.example` |
-| Password | `LudoRoyal-Demo-Only!` |
+**For educational demonstrations only.** Everyone with the shared password has Super Admin access to the local installation. The JAR includes a salted PBKDF2 hash that anyone can extract and test offline. This account is unsuitable for production. Never reuse a personal or email password for it.
 
-The bundled credentials are public and intended for local course demonstrations. To distribute a different shared demo login, set both `LUDO_DEMO_ADMIN_EMAIL` and `LUDO_DEMO_ADMIN_PASSWORD` before the first launch on each computer. The password must be 12 to 128 characters. SQLite stores a PBKDF2 password hash with a randomly generated salt for each installation. Keep custom passwords out of source control.
+Normal startup adds the demo account to new and existing databases only if the email is missing. An existing account with that email keeps its password, role, activation status and any required password change. If the shared password fails on that profile, use the local password or ask another local Super Admin to reset or reactivate the account through **Admin Management**. Keep the existing database. Reinstalling or pulling the project does not reset passwords.
 
-For example, this PowerShell session prompts for the shared login and opens a disposable SQLite database. Use the same configured login on each computer and omit the database override to install it in the normal per-user location.
-
-```powershell
-$env:LUDO_DEMO_ADMIN_EMAIL = Read-Host 'Shared demo email'
-$secret = Read-Host 'Shared demo password' -AsSecureString
-$env:LUDO_DEMO_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $secret).Password
-try {
-    java "-Dludo.database=target/manual-ludo.sqlite3" -jar .\target\ludo-game-1.0-SNAPSHOT.jar
-} finally {
-    Remove-Item Env:\LUDO_DEMO_ADMIN_EMAIL, Env:\LUDO_DEMO_ADMIN_PASSWORD
-    $secret.Dispose()
-}
-```
-
-Initialized databases keep their existing accounts, changed passwords, and question edits. For another demo, choose a fresh database path. To create your own first Super Admin in a fresh database or finish setting up a database left without an administrator by an earlier version, launch with `--setup-admin`.
+Questions, administrators and game history stay on each computer. Password changes apply only to that local database. Older installations may still have the previous public demo account. A Super Admin can deactivate it if it is no longer needed.
 
 **Log Out** returns to the admin login screen. Players can start a game without an account. Use separate operating-system accounts when users of the computer should have different access to the local database files.
 

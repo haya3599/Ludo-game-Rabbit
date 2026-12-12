@@ -23,6 +23,7 @@ The model owns game state and rules.
 | `Game` | Current player, turn number, pending roll, and turn order |
 | `Question`, `QuestionBank` | Validated answer choices, initial TSV import, and live gameplay selection from SQLite |
 | `LudoDatabase` | Per-user SQLite database, schema initialization, and transaction boundaries |
+| `DemoAdministrator` | Loads the educational demo account from the JAR and provisions it on normal startup |
 | `AdminService`, `PasswordHash`, `Role` | Local authentication, administrator lifecycle, password hashing, and session authorization |
 | `QuestionService` | Authorized question catalog, edits, counts, and TSV export |
 | `RollOutcome`, `ActionResult` | What the controller tells the player after a roll or a click |
@@ -65,12 +66,16 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | --- | --- |
 | `questions` | Stable ID, difficulty, prompt, choices A–D, and a zero-based correct-choice index. The difficulty index supports gameplay draws |
 | `administrators` | Stable ID, name, unique case-insensitive email, role, active status, temporary-password flag, PBKDF2 salt, hash, iteration count, and credential version |
-| `PRAGMA user_version` | Schema version. The first transaction creates the schema, imports the questions, seeds the demo Super Admin for a normal launch, and sets the version |
+| `PRAGMA user_version` | Schema version. Only a new database needs schema creation and question import |
 | Last-Super-Admin triggers | Reject updates and deletes that would remove the last active Super Admin |
 
-Both controller and services check access. Each protected service operation reads the current account status and credential version in the same transaction as the requested action. An absent session represents a player. Sessions are opaque in-memory objects. Logout revokes them locally, and credential-version changes revoke existing sessions across application instances. The local login service throttles repeated failures. Passwords use PBKDF2-HMAC-SHA256 with a random 16-byte salt and 600,000 iterations.
+Both controller and services check access. Each protected service operation reads the current account status and credential version in the same transaction as the requested action. An absent session represents a player. Sessions are opaque in-memory objects. Logout revokes them locally, and credential-version changes revoke existing sessions across application instances. The local login service throttles repeated failures.
 
-A normal launch uses the public demo credentials or the pair supplied by `LUDO_DEMO_ADMIN_EMAIL` and `LUDO_DEMO_ADMIN_PASSWORD` when creating a database. Existing schema versions bypass demo provisioning. The explicit `--setup-admin` launch still allows the installation owner to create the first account manually. The operating-system account controls access to the per-user data directory.
+On normal startup, `LudoDatabase` checks the schema and provisions the team demo inside the same SQLite `IMMEDIATE` transaction. This runs on fresh and existing version 1 databases. `AdminService` looks up `rabbit@gmail.com` using the case-insensitive email column. It inserts an active Super Admin only when the address is absent. An existing row always wins, including after a password reset, role change or deactivation. Login checks only the stored account. There is no fallback password.
+
+The packaged [demo configuration](../src/main/resources/demo-admin.properties) contains the email, a 16-byte salt, a 32-byte PBKDF2-HMAC-SHA256 hash and the iteration count (600,000). All newly provisioned copies of the shared educational account use the same salted hash. Locally created or changed passwords get fresh random salts. The packaged hash is publicly readable and unsuitable for production authentication. Keep the password out of the repository and share it privately with the team.
+
+The optional `--setup-admin` mode skips demo provisioning for that launch and still allows manual creation of the first account. The next normal launch checks for the shared account. For compatibility, a fresh database also accepts the legacy `LUDO_DEMO_ADMIN_EMAIL` and `LUDO_DEMO_ADMIN_PASSWORD` pair for an additional owner at a different address. Neither variable is needed for the team login. Existing databases ignore these settings. Game history stays in the separate per-user `game-history.csv` file.
 
 ## Board representation
 

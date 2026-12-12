@@ -6,21 +6,32 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HexFormat;
 
-/** The database holds one independently salted derivation per password. */
+/** Local passwords get fresh salts. The shared educational demo ships with a precomputed hash. */
 record PasswordHash(byte[] salt, byte[] hash, int iterations) {
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final int ITERATIONS = 600_000;
+    private static final int SALT_BYTES = 16;
+    private static final int HASH_BYTES = 32;
     private static final int MAX_LENGTH = 128;
     private static final SecureRandom RANDOM = new SecureRandom();
-    static final PasswordHash DUMMY = new PasswordHash(new byte[16], new byte[32], ITERATIONS);
+    static final PasswordHash DUMMY = new PasswordHash(new byte[SALT_BYTES], new byte[HASH_BYTES], ITERATIONS);
+
+    static PasswordHash fromHex(String salt, String hash, int iterations) {
+        var hex = HexFormat.of();
+        if (salt.length() != 2 * SALT_BYTES || hash.length() != 2 * HASH_BYTES || iterations != ITERATIONS) {
+            throw new IllegalArgumentException("Invalid PBKDF2 parameters.");
+        }
+        return new PasswordHash(hex.parseHex(salt), hex.parseHex(hash), iterations);
+    }
 
     static PasswordHash create(char[] password) {
         if (!validInput(password) || Character.codePointCount(password, 0, password.length) < 12
                 || blank(password)) {
             throw new IllegalArgumentException("Use a password of 12 to 128 characters.");
         }
-        byte[] salt = new byte[16];
+        byte[] salt = new byte[SALT_BYTES];
         RANDOM.nextBytes(salt);
         return new PasswordHash(salt, derive(password, salt, ITERATIONS), ITERATIONS);
     }
@@ -49,7 +60,7 @@ record PasswordHash(byte[] salt, byte[] hash, int iterations) {
     }
 
     private static byte[] derive(char[] password, byte[] salt, int iterations) {
-        var specification = new PBEKeySpec(password, salt, iterations, 256);
+        var specification = new PBEKeySpec(password, salt, iterations, HASH_BYTES * Byte.SIZE);
         try {
             return SecretKeyFactory.getInstance(ALGORITHM).generateSecret(specification).getEncoded();
         } catch (GeneralSecurityException exception) {

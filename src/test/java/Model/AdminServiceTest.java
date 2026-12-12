@@ -192,7 +192,7 @@ class AdminServiceTest {
         } finally {
             workers.shutdownNow();
         }
-        LudoDatabase.open(path).read(connection -> {
+        LudoDatabase.openWithoutDemo(path).read(connection -> {
             try (var statement = connection.createStatement();
                  var row = statement.executeQuery("SELECT (SELECT COUNT(*) FROM questions), "
                          + "(SELECT COUNT(*) FROM administrators)")) {
