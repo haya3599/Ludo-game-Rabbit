@@ -45,7 +45,7 @@ class QuestionServiceTest {
         }
         var original = questions.catalog(session, "", null);
         assertEquals(seed.size(), original.questions().size());
-        assertEquals(Map.of(Difficulty.EASY, 10, Difficulty.MEDIUM, 10, Difficulty.HARD, 10), original.counts());
+        assertEquals(Map.of(Difficulty.EASY, 13, Difficulty.MEDIUM, 13, Difficulty.HARD, 14), original.counts());
         for (int index = 0; index < seed.size(); index++) {
             Question question = original.questions().get(index).question();
             assertEquals(seed.get(index), String.join("\t", question.getDifficulty().name(),
@@ -60,12 +60,36 @@ class QuestionServiceTest {
     }
 
     @Test
+    void upgradesVersionOneWithoutRestoringDeletedQuestionsOrReplacingEdits() {
+        database.write(connection -> {
+            try (var statement = connection.createStatement()) {
+                statement.executeUpdate("DELETE FROM questions WHERE id > 30");
+                statement.executeUpdate("PRAGMA user_version = 1");
+            }
+            return null;
+        });
+        questions.delete(session, 1);
+        questions.update(session, 2, new Question(Difficulty.EASY, "Edited before upgrade", CHOICES, 0));
+        long customId = questions.add(session, new Question(Difficulty.MEDIUM, "Added before upgrade", CHOICES, 1));
+
+        for (int launch = 0; launch < 2; launch++) {
+            var catalog = reopen().catalog(session, "", null);
+            assertEquals(40, catalog.questions().size());
+            assertTrue(catalog.questions().stream().noneMatch(entry -> entry.id() == 1));
+            assertTrue(catalog.questions().stream().anyMatch(entry -> entry.id() == 2
+                    && entry.question().getPrompt().equals("Edited before upgrade")));
+            assertTrue(catalog.questions().stream().anyMatch(entry -> entry.id() == customId
+                    && entry.question().getPrompt().equals("Added before upgrade")));
+        }
+    }
+
+    @Test
     void persistsCreateUpdateDeleteAndFiltersSearchAndCounts() {
         long id = questions.add(session, new Question(Difficulty.EASY, "Which planet?", CHOICES, 1));
         QuestionService reopened = reopen();
         var easy = reopened.catalog(session, " PLANET ", Difficulty.EASY);
         assertEquals(id, easy.questions().get(0).id());
-        assertEquals(11, easy.counts().get(Difficulty.EASY));
+        assertEquals(14, easy.counts().get(Difficulty.EASY));
         assertTrue(reopened.catalog(session, "Which planet?", Difficulty.HARD).questions().isEmpty());
 
         reopened.update(session, id, new Question(Difficulty.HARD, "Which red planet?", CHOICES, 3));
@@ -73,7 +97,7 @@ class QuestionServiceTest {
         assertEquals(1, hard.questions().size());
         assertEquals("Which red planet?", hard.questions().get(0).question().getPrompt());
         assertEquals(3, hard.questions().get(0).question().getCorrectChoice());
-        assertEquals(Map.of(Difficulty.EASY, 10, Difficulty.MEDIUM, 10, Difficulty.HARD, 11), hard.counts());
+        assertEquals(Map.of(Difficulty.EASY, 13, Difficulty.MEDIUM, 13, Difficulty.HARD, 15), hard.counts());
 
         questions = reopen();
         questions.delete(session, id);
@@ -100,7 +124,7 @@ class QuestionServiceTest {
         assertThrows(AccessDenied.class, () -> questions.add(null, valid));
         assertThrows(AccessDenied.class, () -> questions.update(null, 1, valid));
         assertThrows(AccessDenied.class, () -> questions.delete(null, 1));
-        assertEquals(30, questions.catalog(session, "", null).questions().size());
+        assertEquals(40, questions.catalog(session, "", null).questions().size());
     }
 
     @Test
@@ -119,7 +143,7 @@ class QuestionServiceTest {
         assertEquals(exported, Files.readString(file));
         questions.exportTsv(session, file, true);
         assertThrows(java.io.IOException.class, () -> questions.exportTsv(session, database.file(), true));
-        assertEquals(31, reopen().catalog(session, "", null).questions().size());
+        assertEquals(41, reopen().catalog(session, "", null).questions().size());
     }
 
     @Test

@@ -81,7 +81,7 @@ class AdminServiceTest {
         Session editor = service.changePassword(temporary, TEMPORARY.toCharArray(), NEW_PASSWORD.toCharArray());
         assertFalse(service.currentAccount(editor).mustChangePassword());
         assertThrows(AccessDenied.class, () -> service.currentAccount(temporary));
-        assertEquals(30, questions.catalog(editor, "", null).questions().size());
+        assertEquals(40, questions.catalog(editor, "", null).questions().size());
         assertThrows(AccessDenied.class, () -> service.listAdministrators(editor));
         assertThrows(AccessDenied.class, () -> service.setActive(editor, id, false));
         assertThrows(AccessDenied.class, () -> service.addAdministrator(editor, "Other", "other@example.test",
@@ -197,7 +197,7 @@ class AdminServiceTest {
                  var row = statement.executeQuery("SELECT (SELECT COUNT(*) FROM questions), "
                          + "(SELECT COUNT(*) FROM administrators)")) {
                 assertTrue(row.next());
-                assertEquals(30, row.getInt(1));
+                assertEquals(40, row.getInt(1));
                 assertEquals(1, row.getInt(2));
             }
             return null;

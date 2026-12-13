@@ -13,7 +13,7 @@ import java.util.function.Function;
 
 /** Opens short-lived connections and installs the schema and initial data in one transaction. */
 public final class LudoDatabase {
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
     private static LudoDatabase local;
     private final Path file;
 
@@ -77,12 +77,15 @@ public final class LudoDatabase {
                     row.next();
                     version = row.getInt(1);
                 }
+                if (version < 0 || version > SCHEMA_VERSION) {
+                    throw new StorageException("This Ludo database uses a different schema version.", null);
+                }
                 if (version == 0) {
                     install(connection);
-                    QuestionBank.importSeed(connection);
+                }
+                if (version < SCHEMA_VERSION) {
+                    QuestionBank.importSeed(connection, version);
                     statement.executeUpdate("PRAGMA user_version = " + SCHEMA_VERSION);
-                } else if (version != SCHEMA_VERSION) {
-                    throw new StorageException("This Ludo database uses a different schema version.", null);
                 }
                 if (demoEnvironment != null) {
                     DemoAdministrator.seed(connection, demoEnvironment, version == 0);

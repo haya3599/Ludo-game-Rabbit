@@ -66,12 +66,12 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | --- | --- |
 | `questions` | Stable ID, difficulty, prompt, choices A–D, and a zero-based correct-choice index. The difficulty index supports gameplay draws |
 | `administrators` | Stable ID, name, unique case-insensitive email, role, active status, temporary-password flag, PBKDF2 salt, hash, iteration count, and credential version |
-| `PRAGMA user_version` | Schema version. Only a new database needs schema creation and question import |
+| `PRAGMA user_version` | Database version. New databases import the full question bank. An upgrade imports only the question batches added since the installed version |
 | Last-Super-Admin triggers | Reject updates and deletes that would remove the last active Super Admin |
 
 Both controller and services check access. Each protected service operation reads the current account status and credential version in the same transaction as the requested action. An absent session represents a player. Sessions are opaque in-memory objects. Logout revokes them locally, and credential-version changes revoke existing sessions across application instances. The local login service throttles repeated failures.
 
-On normal startup, `LudoDatabase` checks the schema and provisions the team demo inside the same SQLite `IMMEDIATE` transaction. This runs on fresh and existing version 1 databases. `AdminService` looks up `rabbit@gmail.com` using the case-insensitive email column. It inserts an active Super Admin only when the address is absent. An existing row always wins, including after a password reset, role change or deactivation. Login checks only the stored account. There is no fallback password.
+On normal startup, `LudoDatabase` checks the schema, imports any new question batch, and provisions the team demo inside the same SQLite `IMMEDIATE` transaction. `AdminService` looks up `rabbit@gmail.com` using the case-insensitive email column. It inserts an active Super Admin only when the address is absent. An existing row always wins, including after a password reset, role change or deactivation. Login checks only the stored account. There is no fallback password.
 
 The packaged [demo configuration](../src/main/resources/demo-admin.properties) contains the email, a 16-byte salt, a 32-byte PBKDF2-HMAC-SHA256 hash and the iteration count (600,000). All newly provisioned copies of the shared educational account use the same salted hash. Locally created or changed passwords get fresh random salts. The packaged hash is publicly readable and unsuitable for production authentication. Keep the password out of the repository and share it privately with the team.
 

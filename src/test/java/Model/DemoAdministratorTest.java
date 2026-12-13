@@ -38,7 +38,7 @@ class DemoAdministratorTest {
                              + "(SELECT COUNT(*) FROM questions)")) {
                     assertTrue(row.next());
                     assertEquals(1, row.getInt(1));
-                    assertEquals(30, row.getInt(2));
+                    assertEquals(40, row.getInt(2));
                 }
                 return null;
             });
@@ -119,7 +119,7 @@ class DemoAdministratorTest {
         assertEquals(List.of(demoId, editorId), reopened.listAdministrators(session).stream()
                 .map(AdminService.Account::id).sorted().toList());
         var catalog = new QuestionService(reopened).catalog(session, "", null);
-        assertEquals(30, catalog.questions().size());
+        assertEquals(40, catalog.questions().size());
         assertTrue(catalog.questions().stream().noneMatch(entry -> entry.id() == deletedId));
         assertEquals(List.of(questionId), new QuestionService(reopened)
                 .catalog(session, "edited custom question", Difficulty.EASY).questions().stream()
@@ -136,7 +136,7 @@ class DemoAdministratorTest {
         var session = legacy.createInitialSuperAdmin("Course owner", CONFIGURED_EMAIL,
                 UUID.randomUUID().toString().toCharArray());
         assertEquals(List.of(legacy.currentAccount(session)), legacy.listAdministrators(session));
-        assertEquals(30, new QuestionService(legacy).catalog(session, "", null).questions().size());
+        assertEquals(40, new QuestionService(legacy).catalog(session, "", null).questions().size());
     }
 
     @Test
@@ -152,7 +152,7 @@ class DemoAdministratorTest {
                 Map.of("LUDO_DEMO_ADMIN_EMAIL", CONFIGURED_EMAIL, "LUDO_DEMO_ADMIN_PASSWORD", password)::get), false);
         var session = recovered.login(CONFIGURED_EMAIL, password.toCharArray());
         assertEquals(2, recovered.listAdministrators(session).size());
-        assertEquals(30, new QuestionService(recovered).catalog(session, "", null).questions().size());
+        assertEquals(40, new QuestionService(recovered).catalog(session, "", null).questions().size());
     }
 
     @Test

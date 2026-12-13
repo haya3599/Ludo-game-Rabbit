@@ -16,6 +16,7 @@ import java.util.Random;
 final class QuestionBank {
     static final String FIELDS = "difficulty, prompt, choice_a, choice_b, choice_c, choice_d, correct_choice";
     static final String INSERT = "INSERT INTO questions (" + FIELDS + ") VALUES (?, ?, ?, ?, ?, ?, ?)";
+    private static final String SEED_VERSION_PREFIX = "# Seed version ";
     private QuestionBank() {}
 
     static Question pick(Difficulty difficulty, Random random) {
@@ -53,7 +54,7 @@ final class QuestionBank {
         statement.setInt(7, question.getCorrectChoice());
     }
 
-    static void importSeed(Connection connection) throws SQLException {
+    static void importSeed(Connection connection, int installedVersion) throws SQLException {
         var input = QuestionBank.class.getResourceAsStream("/questions.tsv");
         if (input == null) {
             throw new LudoDatabase.StorageException("The bundled question bank is missing.", null);
@@ -61,13 +62,17 @@ final class QuestionBank {
         try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
              var insert = connection.prepareStatement(INSERT)) {
             int lineNumber = 0;
+            int seedVersion = 1;
             for (String line; (line = reader.readLine()) != null;) {
                 lineNumber++;
-                if (line.isBlank() || line.startsWith("#")) {
-                    continue;
-                }
-                String[] fields = line.split("\\t", -1);
                 try {
+                    if (line.startsWith(SEED_VERSION_PREFIX)) {
+                        seedVersion = Integer.parseInt(line.substring(SEED_VERSION_PREFIX.length()));
+                    }
+                    if (line.isBlank() || line.startsWith("#") || seedVersion <= installedVersion) {
+                        continue;
+                    }
+                    String[] fields = line.split("\\t", -1);
                     if (fields.length != 7) {
                         throw new IllegalArgumentException("Expected seven tab-separated fields.");
                     }

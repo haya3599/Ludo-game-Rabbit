@@ -42,7 +42,7 @@ ludo-game/
 
 ## Iteration 3
 
-- Medium and Hard include question squares backed by 30 course questions. Correct and incorrect answers move the piece by one, two, or three steps, based on question difficulty.
+- Medium and Hard include question squares backed by 40 course questions. Correct and incorrect answers move the piece by one, two, or three steps, based on question difficulty.
 - Surprise squares resolve one of six effects with the probabilities specified in the project brief. Effect movement follows route limits and Double Blocks. Each landing can trigger another question or surprise, forward or backward, for the owner of the piece that landed.
 - Question Management uses a local SQLite database. Administrators can search, filter, add, edit, delete, and export questions. Super Admins also manage administrator accounts.
 
@@ -81,7 +81,7 @@ Questions, administrators and game history stay on each computer. Password chang
 - **Admin Management** is available to Super Admins. Add an Admin or Super Admin with a temporary password and share it with the recipient securely. The recipient must choose a new password at sign-in. Deactivation and password resets revoke that account’s existing sessions. At least one Super Admin stays active.
 - **Change Password** requires the current password. Reset another administrator’s password from Admin Management.
 
-The database is created at `%USERPROFILE%\.ludo-royal\ludo.sqlite3` on Windows and `~/.ludo-royal/ludo.sqlite3` on macOS or Linux. The first database transaction imports all 30 bundled questions. Later edits and deletions are saved in SQLite. A question square skips its prompt when its difficulty has no questions.
+The database is created at `%USERPROFILE%\.ludo-royal\ludo.sqlite3` on Windows and `~/.ludo-royal/ludo.sqlite3` on macOS or Linux. New databases import all 40 bundled questions. Existing databases receive the 10 new questions on the first launch after updating and retain prior question edits and deletions. A question square skips its prompt when its difficulty has no questions.
 
 Create a test question in each difficulty and verify the counts, then filter by difficulty and search using a word from an answer. Edit a question and restart to verify the edit. Delete a question and restart to verify the deletion. In a Medium or Hard game, land on a question square to draw from the saved bank. For a deterministic manual check, leave only one question in the relevant difficulty. Repeat after deleting it and verify the turn can continue.
 

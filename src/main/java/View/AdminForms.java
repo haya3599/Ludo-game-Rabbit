@@ -7,6 +7,7 @@ import Model.Role;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -76,6 +77,7 @@ public final class AdminForms {
         JTextField email = new JTextField(25);
         JPasswordField password = new JPasswordField(25);
         JPasswordField confirmation = new JPasswordField(25);
+        JCheckBox showPassword = new JCheckBox("Show password");
         if (setup) {
             form.add("Name", name);
         }
@@ -83,11 +85,16 @@ public final class AdminForms {
         form.add("Password", password);
         if (setup) {
             form.add("Confirm password", confirmation);
+        } else {
+            char mask = password.getEchoChar();
+            showPassword.addItemListener(event -> password.setEchoChar(showPassword.isSelected() ? '\0' : mask));
+            form.addOption(showPassword);
         }
         form.actions(setup ? "Create Super Admin" : "Sign In", "Back to Home", () -> {
             String displayName = name.getText();
             String address = email.getText();
             char[] secret = take(password);
+            showPassword.setSelected(false);
             char[] copy = setup ? take(confirmation) : null;
             form.work(() -> {
                 try {
@@ -327,6 +334,14 @@ public final class AdminForms {
 
         private void note(String text) {
             wide(AdminForms.note(text, AdminViews.MUTED, 2, 36));
+        }
+
+        private void addOption(JCheckBox option) {
+            option.setOpaque(false);
+            option.setFont(AdminViews.BODY);
+            option.setForeground(AdminViews.CREAM);
+            panel.add(option, position(1));
+            row++;
         }
 
         private void actions(String action, String cancelText, Runnable run, Runnable close) {
