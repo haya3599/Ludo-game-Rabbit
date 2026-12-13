@@ -527,7 +527,9 @@ public final class BoardPanel extends JPanel {
 
     /** Rounded, polished 3-D chess pawn with a golden base and spherical head. */
     private void paintPiece(Graphics2D g2, Piece piece, Point center) {
-        Color base = royal(piece.getOwner().getColor());
+        PlayerColor owner = piece.getOwner().getColor();
+        boolean active = owner == activeCastle;
+        Color base = active ? awt(owner) : royal(owner);
         Graphics2D p = (Graphics2D) g2.create();
         p.translate(center.x, center.y);
         p.scale(cell / 60.0, cell / 60.0);
@@ -543,29 +545,37 @@ public final class BoardPanel extends JPanel {
         }
         p.setColor(new Color(73, 51, 31, 80));
         p.fillOval(-20, 19, 43, 12);
-        p.setPaint(new GradientPaint(-19, 13, new Color(255, 238, 187),
-                19, 27, new Color(153, 101, 44)));
-        p.fillRoundRect(-19, 14, 38, 13, 9, 9);
-        p.setColor(new Color(129, 83, 37));
-        p.setStroke(new BasicStroke(1.4f));
-        p.drawRoundRect(-19, 14, 38, 13, 9, 9);
         Path2D body = new Path2D.Double();
         body.moveTo(-7, -9);
         body.curveTo(-5, 0, -12, 9, -15, 16);
         body.curveTo(-8, 21, 8, 21, 15, 16);
         body.curveTo(12, 9, 5, 0, 7, -9);
         body.closePath();
-        p.setPaint(new GradientPaint(-13, -8, mix(base, Color.WHITE, .58),
+        // A steady outline marks the current player independently of the legal-move glow.
+        if (active) {
+            p.scale(1.18, 1);
+            p.setColor(new Color(42, 17, 52));
+            p.setStroke(new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            p.drawRoundRect(-19, 14, 38, 13, 9, 9);
+            p.draw(body);
+            p.drawOval(-12, -29, 24, 24);
+        }
+        p.setPaint(new GradientPaint(-19, 13, new Color(255, 238, 187),
+                19, 27, new Color(153, 101, 44)));
+        p.fillRoundRect(-19, 14, 38, 13, 9, 9);
+        p.setColor(active ? Color.WHITE : new Color(129, 83, 37));
+        p.setStroke(new BasicStroke(active ? 3f : 1.4f));
+        p.drawRoundRect(-19, 14, 38, 13, 9, 9);
+        p.setPaint(new GradientPaint(-13, -8, mix(base, Color.WHITE, active ? .25 : .58),
                 16, 16, mix(base, new Color(47, 35, 31), .32)));
         p.fill(body);
-        p.setColor(new Color(245, 212, 151));
-        p.setStroke(new BasicStroke(1.8f));
+        p.setColor(active ? Color.WHITE : new Color(245, 212, 151));
+        p.setStroke(new BasicStroke(active ? 3.5f : 1.8f));
         p.draw(body);
-        p.setPaint(new GradientPaint(-12, -28, mix(base, Color.WHITE, .75),
+        p.setPaint(new GradientPaint(-12, -28, mix(base, Color.WHITE, active ? .42 : .75),
                 12, -8, mix(base, new Color(43, 29, 26), .30)));
         p.fillOval(-12, -29, 24, 24);
-        p.setColor(new Color(248, 220, 157));
-        p.setStroke(new BasicStroke(1.8f));
+        p.setColor(active ? Color.WHITE : new Color(248, 220, 157));
         p.drawOval(-12, -29, 24, 24);
         p.setColor(new Color(255, 255, 255, 170));
         p.fillOval(-7, -24, 7, 5);

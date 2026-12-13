@@ -61,7 +61,18 @@ public final class GameScreen extends JPanel {
 
     private final JLabel turnLabel = new JLabel("Turn 1");
     private final JLabel playerLabel = new JLabel("Player 1");
-    private final JPanel colorChip = new JPanel();
+    private final JLabel playerCaption = new JLabel("", SwingConstants.CENTER);
+    private final JPanel playerCard = new JPanel(new BorderLayout()) {
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = quality(graphics);
+            g.setPaint(new GradientPaint(0, 0, getBackground(), 0, getHeight(), getBackground().darker()));
+            g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 18, 18);
+            g.setColor(LIGHT_GOLD);
+            g.setStroke(new BasicStroke(2));
+            g.drawRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 18, 18);
+            g.dispose();
+        }
+    };
     private final DiceDisplay regularDice = new DiceDisplay("Regular Dice");
     private final DiceDisplay multiplierDice;
     private final JLabel movementResult = caption(" ");
@@ -145,24 +156,16 @@ public final class GameScreen extends JPanel {
         turnLabel.setForeground(LIGHT_GOLD);
         center(turnLabel);
 
-        JLabel playerCaption = caption("Current Player");
         JLabel elapsedCaption = caption("Elapsed Time");
 
-        // Player information without rectangular plaque.
-        JPanel playerRow = new JPanel(
-                new FlowLayout(FlowLayout.CENTER, 10, 4));
-        playerRow.setOpaque(false);
-
-        colorChip.setPreferredSize(new Dimension(19, 19));
-        colorChip.setBorder(BorderFactory.createLineBorder(GOLD));
-
-        playerLabel.setFont(new Font("SansSerif", Font.BOLD, 19));
-        playerLabel.setForeground(Color.WHITE);
-
-        playerRow.add(colorChip);
-        playerRow.add(playerLabel);
-
-        JPanel playerDecoration = decoratedRow(playerRow, 275, 45);
+        fixed(playerCard, 290, 64);
+        playerCard.setOpaque(false);
+        playerCard.setBorder(new EmptyBorder(7, 12, 5, 12));
+        playerCaption.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        playerLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        playerLabel.putClientProperty("html.disable", true);
+        playerCard.add(playerCaption, BorderLayout.NORTH);
+        playerCard.add(playerLabel, BorderLayout.CENTER);
 
         JPanel diceRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
         diceRow.setOpaque(false);
@@ -219,9 +222,7 @@ public final class GameScreen extends JPanel {
         side.add(turnLabel);
         side.add(Box.createVerticalStrut(5));
 
-        side.add(playerCaption);
-        side.add(Box.createVerticalStrut(2));
-        side.add(playerDecoration);
+        side.add(playerCard);
         side.add(Box.createVerticalStrut(6));
 
         side.add(diceRow);
@@ -689,7 +690,7 @@ public final class GameScreen extends JPanel {
             Point turnNotice = SwingUtilities.convertPoint(message, 0, message.getHeight() + 6, this);
             int available = getHeight() - turnNotice.y - getInsets().bottom - 10;
             feedback.paintTurn(g, new Rectangle(turnNotice.x, turnNotice.y, message.getWidth(), Math.min(27, available)), reduced);
-            paintIndicator(g, colorChip, playerPulse, 1_150_000_000L, 4, reduced);
+            paintIndicator(g, playerCard, playerPulse, 1_150_000_000L, 3, reduced);
             paintIndicator(g, regularDice.face, sixGlow, 700_000_000L, 2, reduced);
         }
         if (openingProgress < 1.0) {
@@ -769,14 +770,19 @@ public final class GameScreen extends JPanel {
             board.activateCastle(player.getColor());
         }
 
-        playerLabel.setText(player.getName());
-
         PlayerColor color = player.getColor();
-        colorChip.setBackground(new Color(
-                color.getRed(),
-                color.getGreen(),
-                color.getBlue()));
-        colorChip.setToolTipText(color.getDisplayName());
+        playerCard.setBackground(new Color(color.getRed(), color.getGreen(), color.getBlue()));
+        Color ink = color == PlayerColor.YELLOW ? DARK : Color.WHITE;
+        playerCaption.setForeground(ink);
+        playerCaption.setText("NOW PLAYING  •  " + color.getDisplayName().toUpperCase(Locale.ROOT));
+        playerLabel.setForeground(ink);
+        playerLabel.setText(player.getName());
+        playerLabel.setToolTipText(player.getName());
+        Font font = new Font(Font.SANS_SERIF, Font.BOLD, 27);
+        int available = playerCard.getPreferredSize().width - playerCard.getInsets().left - playerCard.getInsets().right;
+        int width = playerLabel.getFontMetrics(font).stringWidth(player.getName());
+        if (width > available) font = font.deriveFont(Math.max(15f, font.getSize2D() * available / width));
+        playerLabel.setFont(font);
     }
 
     public void setDiceRoll(DiceRoll roll) {
