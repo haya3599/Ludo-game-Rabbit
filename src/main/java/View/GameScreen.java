@@ -682,9 +682,10 @@ public final class GameScreen extends JPanel {
         Graphics2D g = quality(graphics);
         boolean reduced = settings.get().reducedMotion();
         if (effectControls.getParent() != null) {
-            Point anchor = SwingUtilities.convertPoint(effectControls, effectControls.getWidth() + 10, 2, this);
+            Point anchor = SwingUtilities.convertPoint(effectControls, effectControls.getWidth() + 12, -2, this);
             int right = SwingUtilities.convertPoint(board, board.getWidth(), 0, this).x;
-            feedback.paintNotice(g, new Rectangle(anchor.x, anchor.y, right - anchor.x - 10, 29), reduced);
+            feedback.paintNotice(g, new Rectangle(anchor.x, anchor.y, right - anchor.x - 10,
+                    effectControls.getHeight() + 4), reduced);
             Point turnNotice = SwingUtilities.convertPoint(message, 0, message.getHeight() + 6, this);
             int available = getHeight() - turnNotice.y - getInsets().bottom - 10;
             feedback.paintTurn(g, new Rectangle(turnNotice.x, turnNotice.y, message.getWidth(), Math.min(27, available)), reduced);
