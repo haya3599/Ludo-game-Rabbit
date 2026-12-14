@@ -23,6 +23,7 @@ public final class HomeScreen extends JPanel {
     private final HomeButton history = new HomeButton("GAME HISTORY", ButtonIcon.CLOCK);
     private final HomeButton questions = new HomeButton("QUESTION MANAGEMENT", ButtonIcon.QUESTION_BOOK);
     private final HomeButton howToPlay = new HomeButton("How to Play", ButtonIcon.GUIDE_BOOK);
+    private final HomeButton exit = new HomeButton("Exit Game", ButtonIcon.POWER);
     private final Board board = new Board();
     private final Card[] cards = {
         new Card("01", "EASY", "Start your royal journey", "CLASSIC LUDO  •  LEARN THE RULES", 0),
@@ -51,6 +52,7 @@ public final class HomeScreen extends JPanel {
         add(board);
         add(play); add(history); add(questions);
         add(howToPlay);
+        add(exit);
         for(Card c:cards) add(c);
         addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { position(); }
@@ -67,6 +69,9 @@ public final class HomeScreen extends JPanel {
     }
     public void setOnQuestionManagement(Runnable action) {
         questions.addActionListener(e -> action.run());
+    }
+    public void setOnExit(Runnable action) {
+        exit.addActionListener(e -> action.run());
     }
 
     private void loadRabbit() {
@@ -91,7 +96,8 @@ public final class HomeScreen extends JPanel {
     private void position() {
         place(rabbitArt,433,39,278,375);
         place(board,727,82,337,333);
-        place(howToPlay,1003,14,114,44);
+        place(howToPlay,875,14,120,44);
+        place(exit,1003,14,114,44);
         place(play,78,280,338,48);
         place(history,66,340,176,40);
         place(questions,252,340,176,40);
@@ -297,7 +303,7 @@ public final class HomeScreen extends JPanel {
             g.fillOval(x+p[0]-dot/2,y+p[1]-dot/2,dot,dot);
     }
     private enum ButtonIcon {
-        CROWN, CLOCK, QUESTION_BOOK, GUIDE_BOOK;
+        CROWN, CLOCK, QUESTION_BOOK, GUIDE_BOOK, POWER;
 
         void paint(Graphics2D source, double x, double y, double size) {
             Graphics2D g = (Graphics2D) source.create();
@@ -309,6 +315,11 @@ public final class HomeScreen extends JPanel {
                 case CROWN -> paintCrown(g);
                 case CLOCK -> paintClock(g);
                 case QUESTION_BOOK, GUIDE_BOOK -> paintBook(g, this == QUESTION_BOOK);
+                case POWER -> {
+                    g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.drawArc(3, 4, 18, 18, 125, 290);
+                    g.drawLine(12, 2, 12, 12);
+                }
             }
             g.dispose();
         }

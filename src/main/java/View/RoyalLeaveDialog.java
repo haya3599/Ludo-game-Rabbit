@@ -7,7 +7,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 
-/** Compact royal-themed confirmation dialog. Returns true only on explicit Leave. */
+/** Returns true only when the player explicitly confirms leaving or closing the app. */
 public final class RoyalLeaveDialog {
     private static final Color GOLD = new Color(247, 190, 76);
     private static final Color LIGHT_GOLD = new Color(255, 225, 157);
@@ -17,6 +17,15 @@ public final class RoyalLeaveDialog {
     private RoyalLeaveDialog() {}
 
     public static boolean confirm(Component parent) {
+        return confirm(parent, "LEAVE GAME?", "Your progress will be lost.", "Keep Playing", "Leave Game");
+    }
+
+    public static boolean confirmExit(Component parent) {
+        return confirm(parent, "EXIT GAME?", "Close Ludo Royal Edition?", "Cancel", "Exit Game");
+    }
+
+    private static boolean confirm(Component parent, String heading, String message,
+                                   String cancelText, String confirmText) {
         Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
         JDialog dialog = new JDialog(owner, "Royal Ludo Academy", Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setUndecorated(true);
@@ -55,17 +64,17 @@ public final class RoyalLeaveDialog {
         rabbit.setBounds(145, 12, 100, 100);
         background.add(rabbit);
 
-        JLabel title = centeredLabel("LEAVE GAME?", new Font("Georgia", Font.BOLD, 21), LIGHT_GOLD);
+        JLabel title = centeredLabel(heading, new Font("Georgia", Font.BOLD, 21), LIGHT_GOLD);
         title.setBounds(20, 117, 350, 29);
         background.add(title);
 
-        JLabel warning = centeredLabel("Your progress will be lost.",
+        JLabel warning = centeredLabel(message,
                 new Font("SansSerif", Font.PLAIN, 12), CREAM);
         warning.setBounds(20, 153, 350, 20);
         background.add(warning);
 
-        JButton stay = royalButton("Keep Playing", true);
-        JButton leave = royalButton("Leave Game", false);
+        JButton stay = royalButton(cancelText, true);
+        JButton leave = royalButton(confirmText, false);
         stay.setBounds(42, 190, 143, 34);
         leave.setBounds(205, 190, 143, 34);
         stay.addActionListener(e -> dialog.dispose());

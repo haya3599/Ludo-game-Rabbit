@@ -5,9 +5,13 @@ import Model.GameHistoryEntry;
 import View.GameHistoryScreen;
 import View.HomeScreen;
 import View.HowToPlayScreen;
+import View.RoyalLeaveDialog;
 
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import java.awt.Window;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +46,12 @@ public final class HomeScreens {
         home.setOnHowToPlay(() -> show.accept(ScreenId.HOW_TO_PLAY));
         home.setOnGameHistory(() -> openHistory(register, show, history));
         home.setOnQuestionManagement(() -> show.accept(ScreenId.ADMIN));
+        home.setOnExit(() -> {
+            Window window = SwingUtilities.getWindowAncestor(home);
+            if (window != null && RoyalLeaveDialog.confirmExit(home)) {
+                window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING));
+            }
+        });
         register.accept(ScreenId.HOME, home);
         register.accept(ScreenId.HOW_TO_PLAY, new HowToPlayScreen(() -> show.accept(ScreenId.HOME)));
     }
