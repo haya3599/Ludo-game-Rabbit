@@ -4,6 +4,7 @@ package Controller;
 import Model.Game;
 import Model.GameConfig;
 import Model.GameHistoryCsvStore;
+import View.AudioManager;
 import View.GameScreen;
 import View.RoyalLeaveDialog;
 
@@ -28,7 +29,11 @@ public final class BoardScreens {
         Game game = Game.start(config);
         GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry(), app.effectSettings(), app.audio());
         GameplayController gameplay = new GameplayController(game, screen, history);
-        screen.setOnLeave(() -> gameplay.requestLeave(() -> RoyalLeaveDialog.confirm(screen), () -> app.show(ScreenId.HOME)));
+        screen.setOnLeave(() -> gameplay.requestLeave(() -> RoyalLeaveDialog.confirm(screen), () -> {
+            // Hiding the board clears match audio, so queue the farewell after navigation.
+            app.show(ScreenId.HOME);
+            if (!game.isOver()) app.audio().play(AudioManager.Sound.GOODBYE);
+        }));
 
         app.register(ScreenId.BOARD, screen);
         app.show(ScreenId.BOARD);

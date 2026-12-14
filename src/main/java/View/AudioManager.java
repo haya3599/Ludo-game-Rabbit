@@ -22,7 +22,7 @@ public final class AudioManager implements AutoCloseable {
     public enum Sound {
         DICE_ROLL, DICE_SETTLE, SIX, EXTRA_TURN, SELECT, STEP, CASTLE_EXIT, LAND, CAPTURE,
         BLOCK_CREATE, BLOCK_BREAK, PROTECT, QUESTION, CORRECT, INCORRECT, SURPRISE,
-        BENEFIT, PENALTY, TURN, NO_MOVE, CLICK, START, HOME_ENTRY, HOME, VICTORY, COMPLETE, MUSIC
+        BENEFIT, PENALTY, TURN, NO_MOVE, CLICK, START, GOODBYE, HOME_ENTRY, HOME, VICTORY, COMPLETE, MUSIC
     }
 
     static final AudioFormat FORMAT = new AudioFormat(22_050, 16, 1, true, false);
@@ -99,8 +99,9 @@ public final class AudioManager implements AutoCloseable {
 
     public void play(Sound sound) {
         synchronized (lock) {
-            if (closed || sound == Sound.MUSIC || sound == Sound.COMPLETE || !effectsAudible(settings.get())
-                    || (screen != Screen.MATCH && sound != Sound.CLICK)) return;
+            if (closed || sound == Sound.MUSIC || sound == Sound.COMPLETE || !effectsAudible(settings.get())) return;
+            Screen destination = sound == Sound.GOODBYE ? Screen.MENU : Screen.MATCH;
+            if (sound != Sound.CLICK && screen != destination) return;
             if (queued.size() >= MAX_QUEUED) queued.removeFirst();
             queued.addLast(sound);
             lock.notifyAll();
