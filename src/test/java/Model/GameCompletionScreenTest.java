@@ -21,11 +21,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -167,6 +170,161 @@ class GameCompletionScreenTest {
                 if (matches[0] != null) matches[0].screen().setVisible(false);
             });
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void rematchStartsFreshAndCompletedRematchAddsSeparateHistory(Difficulty difficulty) throws Exception {
+        verifyRematch(difficulty, true);
+    }
+
+    @Test
+    void abandoningRematchKeepsOnlyOriginalHistory() throws Exception {
+        verifyRematch(Difficulty.EASY, false);
+    }
+
+    @Test
+    void rematchBecomesAvailableAfterFailedSave() throws Exception {
+        Path historyFile = directory.resolve("history.csv");
+        Files.writeString(historyFile, "invalid header\n");
+        GameHistoryCsvStore history = new GameHistoryCsvStore(historyFile);
+        FinalMove[] match = new FinalMove[1];
+        AtomicInteger rematches = new AtomicInteger();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                match[0] = finalMove(Difficulty.HARD, history);
+                match[0].screen().setOnRematch(rematches::incrementAndGet);
+                match[0].play();
+                assertTrue(visibleLabel(match[0].screen(), "Saving game…"));
+                assertFalse(button(match[0].screen(), "Rematch").isEnabled());
+                assertTrue(button(match[0].screen(), "Back to Home").isEnabled());
+            });
+            awaitRematch(match[0].screen());
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(visibleLabel(match[0].screen(), "Saving game…"));
+                assertTrue(visibleLabel(match[0].screen(), "This game could not be saved to history."));
+                button(match[0].screen(), "Rematch").doClick(0);
+                assertEquals(1, rematches.get());
+            });
+            assertEquals("invalid header\n", Files.readString(historyFile));
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (match[0] != null) match[0].screen().setVisible(false);
+            });
+        }
+    }
+
+    @Test
+    void resultsWithoutRematchHandlerKeepOnlyHomeNavigation() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            FinalMove match = finalMove(Difficulty.EASY, null);
+            try {
+                match.play();
+                assertTrue(button(match.screen(), "Back to Home").isEnabled());
+                assertFalse(descendants(match.screen()).filter(JButton.class::isInstance)
+                        .map(JButton.class::cast).anyMatch(b -> "Rematch".equals(b.getText())));
+            } finally {
+                match.screen().setVisible(false);
+            }
+        });
+    }
+
+    private void verifyRematch(Difficulty difficulty, boolean completeRematch) throws Exception {
+        GameConfig config = new GameConfig(List.of(
+                new GameConfig.Slot("Mor", PlayerColor.BLUE, Avatar.NINJA),
+                new GameConfig.Slot("Noa", PlayerColor.RED, Avatar.WIZARD)), difficulty);
+        GameHistoryCsvStore history = new GameHistoryCsvStore(directory.resolve("history.csv"));
+        FinalMove[] original = new FinalMove[1];
+        Game[] replay = new Game[1];
+        GameScreen[] replayScreen = new GameScreen[1];
+        AtomicInteger starts = new AtomicInteger();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                Game game = Game.start(config, Dice.scripted(1));
+                GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry());
+                new GameplayController(game, screen, history);
+                original[0] = prepareFinalMove(game, screen);
+                screen.setOnRematch(() -> {
+                    starts.incrementAndGet();
+                    replay[0] = Game.start(config, Dice.scripted(1));
+                    replayScreen[0] = new GameScreen(replay[0].getPlayers(), replay[0].getBoardGeometry());
+                    new GameplayController(replay[0], replayScreen[0], history);
+                    replayScreen[0].setOnLeave(() -> replayScreen[0].setVisible(false));
+                    screen.setVisible(false);
+                });
+                original[0].play();
+                assertTrue(game.isOver());
+                assertTrue(visibleLabel(screen, "Saving game…"));
+                assertFalse(button(screen, "Rematch").isEnabled());
+                assertTrue(button(screen, "Back to Home").isEnabled());
+                button(screen, "Rematch").doClick(0);
+                assertEquals(0, starts.get());
+            });
+            awaitRematch(original[0].screen());
+            assertEquals(1, history.load().size());
+            SwingUtilities.invokeAndWait(() -> {
+                GameScreen screen = original[0].screen();
+                assertFalse(visibleLabel(screen, "Saving game…"));
+                JButton rematch = button(screen, "Rematch");
+                rematch.doClick(0);
+                rematch.doClick(0);
+                assertEquals(1, starts.get());
+                Game fresh = replay[0];
+                assertNotSame(original[0].game(), fresh);
+                assertEquals(1, fresh.getTurnNumber());
+                assertEquals(fresh.getPlayers().get(0), fresh.getCurrentPlayer());
+                assertFalse(fresh.isOver());
+                assertEquals(difficulty, fresh.getBoardGeometry().getDifficulty());
+                for (int i = 0; i < config.getSlots().size(); i++) {
+                    GameConfig.Slot slot = config.getSlots().get(i);
+                    Player player = fresh.getPlayers().get(i);
+                    assertEquals(slot.getName(), player.getName());
+                    assertEquals(slot.getColor(), player.getColor());
+                    assertEquals(slot.getAvatar(), player.getAvatar());
+                    assertNotSame(original[0].game().getPlayers().get(i), player);
+                    assertTrue(player.getPieces().stream().allMatch(piece -> piece.getLocation() == PieceLocation.CASTLE));
+                }
+                if (completeRematch) {
+                    prepareFinalMove(fresh, replayScreen[0]).play();
+                    assertTrue(fresh.isOver());
+                }
+                button(replayScreen[0], "Back to Home").doClick(0);
+            });
+            history.pendingSavesAtOpen().get(5, TimeUnit.SECONDS);
+            List<GameHistoryEntry> entries = history.load();
+            assertEquals(completeRematch ? 2 : 1, entries.size());
+            assertEquals(1L, entries.get(0).gameId());
+            if (completeRematch) {
+                assertEquals(2L, entries.get(1).gameId());
+                assertEquals(difficulty, entries.get(1).difficulty());
+                assertEquals(List.of("Mor", "Noa"), entries.get(1).rankings());
+            }
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (original[0] != null) original[0].screen().setVisible(false);
+                if (replayScreen[0] != null) replayScreen[0].setVisible(false);
+            });
+        }
+    }
+
+    private static FinalMove prepareFinalMove(Game game, GameScreen screen) {
+        List<Piece> pieces = game.getCurrentPlayer().getPieces();
+        for (Piece piece : pieces.subList(0, Player.PIECE_COUNT - 1)) {
+            piece.placeAtProgress(piece.maxProgress());
+        }
+        Piece last = pieces.get(Player.PIECE_COUNT - 1);
+        last.placeAtProgress(last.maxProgress() - 1);
+        return new FinalMove(game, screen, last);
+    }
+
+    private static void awaitRematch(GameScreen screen) {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            AtomicBoolean ready = new AtomicBoolean();
+            while (!ready.get()) {
+                SwingUtilities.invokeAndWait(() -> ready.set(button(screen, "Rematch").isEnabled()));
+                if (!ready.get()) Thread.sleep(10);
+            }
+        });
     }
 
     private static FinalMove finalMove(Difficulty difficulty, GameHistoryCsvStore history) {

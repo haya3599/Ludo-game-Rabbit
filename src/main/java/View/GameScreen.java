@@ -102,6 +102,10 @@ public final class GameScreen extends JPanel {
     private final long startedAt = System.currentTimeMillis();
     private long elapsedSeconds;
     private final JLabel historySaveFailure = caption("This game could not be saved to history.");
+    private final JLabel historySaving = caption("Saving game…");
+    private boolean savingHistory;
+    private boolean rematchRequested;
+    private JButton rematchButton;
 
     private Player displayedPlayer;
     private boolean finished;
@@ -113,6 +117,7 @@ public final class GameScreen extends JPanel {
     private long sixGlow;
     private Runnable onRoll = () -> {};
     private Runnable onLeave = () -> {};
+    private Runnable onRematch;
     private Runnable onDeactivated = () -> {};
     private ResultsOverlay resultsOverlay;
 
@@ -129,6 +134,7 @@ public final class GameScreen extends JPanel {
 
     public GameScreen(List<Player> players, BoardGeometry boardGeometry, EffectSettings settings, AudioManager audio) {
         historySaveFailure.setVisible(false);
+        historySaving.setVisible(false);
         this.settings = settings;
         this.audio = audio;
         board = new BoardPanel(boardGeometry);
@@ -594,6 +600,23 @@ public final class GameScreen extends JPanel {
         }
     }
 
+    private static final class RematchIcon implements Icon {
+        @Override public int getIconWidth() { return 18; }
+        @Override public int getIconHeight() { return 18; }
+
+        @Override
+        public void paintIcon(Component c, Graphics graphics, int x, int y) {
+            Graphics2D g = quality(graphics);
+            g.translate(x, y);
+            g.setColor(c.getForeground());
+            g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawArc(2, 2, 14, 14, -25, -290);
+            g.drawLine(14, 4, 10, 4);
+            g.drawLine(14, 4, 14, 1);
+            g.dispose();
+        }
+    }
+
     private static final class RoyalButton extends JButton {
         private final boolean primary;
 
@@ -897,6 +920,10 @@ public final class GameScreen extends JPanel {
         this.onLeave = onLeave == null ? () -> {} : onLeave;
     }
 
+    public void setOnRematch(Runnable onRematch) {
+        this.onRematch = onRematch;
+    }
+
     public void setOnDeactivated(Runnable onDeactivated) {
         this.onDeactivated = onDeactivated;
     }
@@ -1066,6 +1093,15 @@ public final class GameScreen extends JPanel {
         historySaveFailure.setVisible(true);
     }
 
+    public void setHistorySaving(boolean saving) {
+        if (presentationDeactivated) return;
+        savingHistory = saving;
+        historySaving.setVisible(saving);
+        if (rematchButton != null) {
+            rematchButton.setEnabled(!saving && !rematchRequested);
+        }
+    }
+
     private void applySettings() {
         board.setPreferences(settings.get());
         if (audio != null) audio.settingsChanged();
@@ -1180,7 +1216,31 @@ public final class GameScreen extends JPanel {
         fixed(home, 260, 52);
         home.addActionListener(event -> onLeave.run());
         results.add(Box.createVerticalStrut(16));
-        results.add(home);
+        if (onRematch != null) {
+            rematchButton = new RoyalButton("Rematch", true);
+            Icon rematchIcon = new RematchIcon();
+            rematchButton.setIcon(rematchIcon);
+            rematchButton.setDisabledIcon(rematchIcon);
+            rematchButton.setHorizontalTextPosition(SwingConstants.RIGHT);
+            rematchButton.setIconTextGap(5);
+            fixed(rematchButton, 176, 52);
+            rematchButton.setEnabled(!savingHistory);
+            rematchButton.addActionListener(event -> {
+                if (savingHistory || rematchRequested || presentationDeactivated) return;
+                rematchRequested = true;
+                rematchButton.setEnabled(false);
+                onRematch.run();
+            });
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
+            actions.setOpaque(false);
+            fixed(actions, 472, 52);
+            actions.add(home);
+            actions.add(rematchButton);
+            results.add(actions);
+            results.add(historySaving);
+        } else {
+            results.add(home);
+        }
         results.add(historySaveFailure);
 
         removeAll();

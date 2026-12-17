@@ -168,6 +168,7 @@ public final class GameplayController {
         var rankings = game.getRankings().stream().map(Player::getName).toList();
         long durationSeconds = screen.getElapsedSeconds();
         Runnable markSaveFinished = history.registerPendingSave();
+        screen.setHistorySaving(true);
         // The save belongs to the completed match and continues after the board closes.
         Thread save = new Thread(() -> {
             try {
@@ -178,6 +179,7 @@ public final class GameplayController {
                 SwingUtilities.invokeLater(screen::showHistorySaveFailure);
             } finally {
                 markSaveFinished.run();
+                SwingUtilities.invokeLater(() -> screen.setHistorySaving(false));
             }
         }, "ludo-history-save");
         save.setDaemon(false);
@@ -185,6 +187,7 @@ public final class GameplayController {
             save.start();
         } catch (RuntimeException | Error exception) {
             markSaveFinished.run();
+            screen.setHistorySaving(false);
             throw exception;
         }
     }
