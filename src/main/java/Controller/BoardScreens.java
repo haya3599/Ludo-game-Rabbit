@@ -29,6 +29,7 @@ public final class BoardScreens {
         Game game = Game.start(config);
         GameScreen screen = new GameScreen(game.getPlayers(), game.getBoardGeometry(), app.effectSettings(), app.audio());
         GameplayController gameplay = new GameplayController(game, screen, history);
+        screen.setOnRematch(() -> app.onGameConfigured(config));
         screen.setOnLeave(() -> gameplay.requestLeave(() -> RoyalLeaveDialog.confirm(screen), () -> {
             // Hiding the board clears match audio, so queue the farewell after navigation.
             app.show(ScreenId.HOME);
