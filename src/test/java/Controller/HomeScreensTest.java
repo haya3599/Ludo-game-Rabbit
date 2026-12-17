@@ -18,10 +18,13 @@ import javax.swing.JScrollPane;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.LineBorder;
 import javax.swing.text.BadLocationException;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.awt.event.ComponentEvent;
@@ -43,6 +46,51 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HomeScreensTest {
     @TempDir Path historyDirectory;
+
+    @Test
+    void historyTableKeepsStripedRowsSelectionAndFrameWhenScrolling() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameHistoryScreen screen = new GameHistoryScreen(() -> {});
+            JLabel title = descendants(screen).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .filter(label -> "Game History".equals(label.getText())).findFirst().orElseThrow();
+            assertNotNull(title.getIcon());
+            assertEquals(36, title.getIcon().getIconHeight());
+
+            LocalDateTime finish = LocalDateTime.of(2026, 12, 10, 12, 34, 56);
+            screen.showHistory(java.util.stream.IntStream.rangeClosed(1, 30)
+                    .mapToObj(id -> new GameHistoryEntry(id, Difficulty.HARD, finish,
+                            List.of("W".repeat(100), "Noa"), 120)).toList());
+            JTable table = find(screen, JTable.class);
+            JScrollPane scroll = find(screen, JScrollPane.class);
+            Color first = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0).getBackground();
+            Color second = table.prepareRenderer(table.getCellRenderer(1, 0), 1, 0).getBackground();
+            assertNotEquals(first, second);
+            assertEquals(first, table.prepareRenderer(table.getCellRenderer(2, 0), 2, 0).getBackground());
+            table.setRowSelectionInterval(1, 1);
+            assertEquals(table.getSelectionBackground(),
+                    table.prepareRenderer(table.getCellRenderer(1, 0), 1, 0).getBackground());
+            assertEquals(32, table.getRowHeight());
+
+            CompoundBorder frame = (CompoundBorder) scroll.getBorder();
+            LineBorder outer = (LineBorder) frame.getOutsideBorder();
+            LineBorder inner = (LineBorder) ((CompoundBorder) frame.getInsideBorder()).getInsideBorder();
+            assertEquals(new Color(236, 187, 91), outer.getLineColor());
+            assertEquals(outer.getLineColor(), inner.getLineColor());
+            assertEquals(1, outer.getThickness());
+            assertEquals(1, inner.getThickness());
+            for (Dimension size : List.of(new Dimension(1000, 690), new Dimension(760, 520))) {
+                screen.setSize(size);
+                layout(screen);
+                assertPositiveAndWithin(SwingUtilities.convertRectangle(
+                        scroll.getParent(), scroll.getBounds(), screen), size);
+                assertTrue(scroll.getHorizontalScrollBar().isVisible());
+                assertTrue(scroll.getVerticalScrollBar().isVisible());
+                assertPositiveAndWithin(scroll.getHorizontalScrollBar().getBounds(), scroll.getSize());
+                assertPositiveAndWithin(scroll.getVerticalScrollBar().getBounds(), scroll.getSize());
+                assertTrue(button(screen, "Back to Home").isEnabled());
+            }
+        });
+    }
 
     @Test
     void firstHistoryOpeningWaitsForSubmittedSave() throws Exception {

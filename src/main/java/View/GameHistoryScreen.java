@@ -3,6 +3,7 @@ package View;
 import Model.GameHistoryEntry;
 
 import javax.swing.BorderFactory;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -10,11 +11,15 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.Image;
+import java.net.URL;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +28,7 @@ import java.util.Locale;
 public final class GameHistoryScreen extends JPanel {
     private static final Color PURPLE = new Color(27, 12, 49);
     private static final Color PANEL_PURPLE = new Color(43, 22, 65);
+    private static final Color ALTERNATE_PURPLE = new Color(51, 29, 75);
     private static final Color GOLD = new Color(236, 187, 91);
     private static final Color CREAM = new Color(255, 248, 235);
     private static final DateTimeFormatter DATE_TIME =
@@ -42,6 +48,12 @@ public final class GameHistoryScreen extends JPanel {
         JLabel title = new JLabel("Game History");
         title.setFont(new Font("Georgia", Font.BOLD, 32));
         title.setForeground(GOLD);
+        URL rabbit = GameHistoryScreen.class.getResource("/rabbit_logo.png");
+        if (rabbit != null) {
+            Image logo = new ImageIcon(rabbit).getImage().getScaledInstance(-1, 36, Image.SCALE_SMOOTH);
+            title.setIcon(new ImageIcon(logo));
+            title.setIconTextGap(12);
+        }
         JButton back = new HomeScreen.RoyalButton("Back to Home");
         back.setPreferredSize(new Dimension(136, 42));
         back.addActionListener(event -> onBack.run());
@@ -81,7 +93,16 @@ public final class GameHistoryScreen extends JPanel {
             model.addRow(row);
         }
 
-        JTable table = new JTable(model);
+        JTable table = new JTable(model) {
+            @Override
+            public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
+                Component cell = super.prepareRenderer(renderer, row, column);
+                if (!isCellSelected(row, column)) {
+                    cell.setBackground(row % 2 == 0 ? PANEL_PURPLE : ALTERNATE_PURPLE);
+                }
+                return cell;
+            }
+        };
         table.getAccessibleContext().setAccessibleName("Completed games");
         table.setBackground(PANEL_PURPLE);
         table.setForeground(CREAM);
@@ -96,8 +117,14 @@ public final class GameHistoryScreen extends JPanel {
         sizeColumns(table);
 
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setBackground(PANEL_PURPLE);
+        scroll.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(GOLD),
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createEmptyBorder(2, 2, 2, 2),
+                        BorderFactory.createLineBorder(GOLD))));
         scroll.getViewport().setBackground(PANEL_PURPLE);
+        content.setBorder(null);
         content.remove(status);
         content.add(scroll, BorderLayout.CENTER);
         content.revalidate();
