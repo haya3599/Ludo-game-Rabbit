@@ -5,6 +5,9 @@ package Controller;
  */
 public enum ScreenId {
     HOME,
+    HOW_TO_PLAY,
     SETUP,
-    BOARD
+    BOARD,
+    ADMIN,
+    HISTORY
 }
