@@ -24,7 +24,7 @@ public final class MatchSetup {
         BoardGeometry geometry = BoardGeometry.forDifficulty(config.getDifficultyLevel(), boardRandom);
         List<Player> players = new ArrayList<>();
         for (GameConfig.Slot slot : config.getSlots()) {
-            players.add(new Player(slot.getName().trim(), slot.getColor(), geometry));
+            players.add(new Player(slot.getName().trim(), slot.getColor(), geometry, slot.getAvatar()));
         }
         return List.copyOf(players);
     }

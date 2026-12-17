@@ -12,6 +12,7 @@ public final class Player {
 
     private final String name;
     private final PlayerColor color;
+    private final Avatar avatar;
     private final BoardGeometry boardGeometry;
     private final List<Piece> pieces = new ArrayList<>();
 
@@ -20,12 +21,21 @@ public final class Player {
     }
 
     Player(String name, PlayerColor color, BoardGeometry boardGeometry) {
+        this(name, color, boardGeometry, Avatar.defaultFor(color));
+    }
+
+    Player(String name, PlayerColor color, BoardGeometry boardGeometry, Avatar avatar) {
+        this.avatar = avatar;
         this.name = name;
         this.color = color;
         this.boardGeometry = boardGeometry;
         for (int index = 0; index < PIECE_COUNT; index++) {
             pieces.add(new Piece(this, index));
         }
+    }
+
+    public Avatar getAvatar() {
+        return avatar;
     }
 
     public String getName() {

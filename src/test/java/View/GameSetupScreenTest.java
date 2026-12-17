@@ -1,5 +1,8 @@
 package View;
 
+import Model.Avatar;
+import Model.GameConfig;
+import Model.GameConfigValidator;
 import Model.Dice;
 import Model.Difficulty;
 import Model.Game;
@@ -25,6 +28,34 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GameSetupScreenTest {
+
+    @Test
+    void rabbitsSwapIndependentlyAndStayUniqueWhenPlayersJoin() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameSetupScreen setup = new GameSetupScreen();
+            assertEquals(8, setup.rabbitMenu(0).getComponentCount());
+            button(setup.rabbitMenu(0), "GAMER"::equals).doClick(0);
+            button(setup.rabbitMenu(1), "GAMER"::equals).doClick(0);
+            var slots = setup.readConfig().getSlots();
+            assertEquals(Avatar.PRINCESS, slots.get(0).getAvatar());
+            assertEquals(Avatar.GAMER, slots.get(1).getAvatar());
+            assertEquals(PlayerColor.RED, slots.get(0).getColor());
+            button(setup.rabbitMenu(0), "NINJA"::equals).doClick(0);
+            button(setup, "4"::equals).doClick(0);
+            Game game = Game.start(setup.readConfig(), Dice.scripted(6));
+            assertEquals(4, game.getPlayers().stream().map(p -> p.getAvatar()).distinct().count());
+            assertEquals(Avatar.NINJA, game.getPlayers().get(0).getAvatar());
+            assertEquals(Avatar.GAMER, game.getPlayers().get(1).getAvatar());
+        });
+    }
+
+    @Test
+    void duplicateRabbitsAreRejectedEvenOutsideTheSetupScreen() {
+        var config = new GameConfig(List.of(
+                new GameConfig.Slot("Red", PlayerColor.RED, Avatar.COOL),
+                new GameConfig.Slot("Blue", PlayerColor.BLUE, Avatar.COOL)));
+        assertFalse(GameConfigValidator.validate(config).isValid());
+    }
 
     @Test
     void clickingADifficultyStartsTheCorrespondingBoardAndPreservesPlayerDetails() throws Exception {

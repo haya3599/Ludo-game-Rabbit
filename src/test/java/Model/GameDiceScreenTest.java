@@ -30,6 +30,32 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameDiceScreenTest {
 
     @Test
+    void activePlayerCardChangesNameRabbitColorAndTurnTogether() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Game game = start(Difficulty.EASY, 1, null);
+            GameScreen screen = new GameScreen(game.getPlayers());
+            try {
+                JLabel name = label(screen, "Noa");
+                JLabel color = label(screen, "Red");
+                JLabel turn = label(screen, "Turn 1");
+                JLabel portrait = components(screen, JLabel.class)
+                        .filter(l -> "KING".equals(l.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow();
+                var previousIcon = portrait.getIcon();
+                screen.setCurrentPlayer(game.getPlayers().get(1));
+                screen.setTurnNumber(2);
+                assertEquals("Sam", name.getText());
+                assertEquals("Blue", color.getText());
+                assertEquals("Turn 2", turn.getText());
+                assertNotSame(previousIcon, portrait.getIcon());
+                assertEquals("PRINCESS", portrait.getAccessibleContext().getAccessibleName());
+            } finally {
+                screen.setVisible(false);
+            }
+        });
+    }
+
+    @Test
     void mediumRollButtonDisplaysBothDiceAndCalculatedMovementSideBySide() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Game game = start(Difficulty.MEDIUM, 4, Dice.scripted(3));

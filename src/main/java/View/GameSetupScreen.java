@@ -1,6 +1,7 @@
 
 package View;
 
+import Model.Avatar;
 import Model.Difficulty;
 import Model.GameConfig;
 import Model.PlayerColor;
@@ -34,6 +35,8 @@ public final class GameSetupScreen extends JPanel {
     private static final BufferedImage ROYAL_RABBIT = loadBrandImage("royal_rabbit.png");
 
     private final JTextField[] nameFields = new JTextField[4];
+    private final JButton[] rabbitButtons = new JButton[4];
+    private final Avatar[] rabbits = {Avatar.KING, Avatar.PRINCESS, Avatar.NINJA, Avatar.WIZARD};
     private final PlayerColor[] selectedColors = COLORS.clone();
     private final JToggleButton[][] colorButtons =
             new JToggleButton[4][4];
@@ -198,6 +201,8 @@ countRow.setPreferredSize(new Dimension(850, 48));
             playersContainer.add(Box.createVerticalStrut(5));
         }
 
+        refreshRabbits();
+
         // Reserve the full four-player area even when only two are visible.
         // This keeps all headings and action buttons in stable positions.
         playersContainer.setPreferredSize(new Dimension(850, 260));
@@ -207,7 +212,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
         content.add(Box.createVerticalStrut(8));
 
         JLabel hint = new JLabel(
-                "Choose any color — selecting another player's color swaps them automatically."
+                "Choose your avatar and color. If another player has already chosen one, you’ll swap."
         );
         hint.setFont(
                 new Font("Segoe UI", Font.PLAIN, 12)
@@ -325,7 +330,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
 
         row.setLayout(new BorderLayout(18, 0));
         row.setBorder(
-                new EmptyBorder(9, 18, 9, 18)
+                new EmptyBorder(3, 10, 3, 18)
         );
         row.setMaximumSize(
                 new Dimension(Integer.MAX_VALUE, 60)
@@ -333,30 +338,32 @@ countRow.setPreferredSize(new Dimension(850, 48));
         row.setPreferredSize(new Dimension(850, 60));
         row.setAlignmentX(LEFT_ALIGNMENT);
 
-        JPanel identity = new JPanel(
-                new BorderLayout(12, 0)
-        );
-        identity.setOpaque(false);
-        identity.setPreferredSize(new Dimension(145, 42));
-
-        JLabel number = new JLabel(
-                String.format("%02d", index + 1)
-        );
-        number.setFont(
-                new Font("Georgia", Font.BOLD, 25)
-        );
-        number.setForeground(GOLD);
-
-        JLabel playerLabel = new JLabel(
-                "Player " + (index + 1)
-        );
-        playerLabel.setFont(
-                new Font("Segoe UI", Font.BOLD, 14)
-        );
-        playerLabel.setForeground(IVORY);
-
-        identity.add(number, BorderLayout.WEST);
-        identity.add(playerLabel, BorderLayout.CENTER);
+        JButton rabbit = new JButton("Change avatar  ▾") {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                boolean active = getModel().isRollover() || isFocusOwner();
+                g.setColor(active ? new Color(106, 56, 125) : new Color(53, 24, 79));
+                g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 15, 15);
+                g.setColor(active ? SOFT_GOLD : GOLD);
+                g.setStroke(new BasicStroke(active ? 2f : 1f));
+                g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 15, 15);
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        rabbitButtons[index] = rabbit;
+        rabbit.setPreferredSize(new Dimension(190, 54));
+        rabbit.setBorder(new EmptyBorder(2, 6, 2, 6));
+        rabbit.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        rabbit.setForeground(SOFT_GOLD);
+        rabbit.setIconTextGap(8);
+        rabbit.setContentAreaFilled(false);
+        rabbit.setFocusPainted(false);
+        rabbit.setRolloverEnabled(true);
+        rabbit.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        rabbit.addActionListener(event -> rabbitMenu(index).show(rabbit, 0, rabbit.getHeight()));
 
         nameFields[index] = new LuxuryNameField("Player " + (index + 1));
 
@@ -371,7 +378,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
         field.setSelectedTextColor(IVORY);
         field.setBorder(new EmptyBorder(7, 17, 7, 17));
 
-        row.add(identity, BorderLayout.WEST);
+        row.add(rabbit, BorderLayout.WEST);
         row.add(field, BorderLayout.CENTER);
         row.add(
                 createColorPalette(index),
@@ -381,9 +388,55 @@ countRow.setPreferredSize(new Dimension(850, 48));
         return row;
     }
 
+    JPopupMenu rabbitMenu(int player) {
+        JPopupMenu menu = new JPopupMenu();
+        menu.setLayout(new GridLayout(2, 4, 6, 6));
+        menu.setBackground(NAVY);
+        menu.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(GOLD), new EmptyBorder(8, 8, 8, 8)));
+        for (Avatar avatar : Avatar.values()) {
+            JButton option = new JButton(avatar.name(), RabbitIcons.icon(avatar, 132));
+            option.setHorizontalTextPosition(SwingConstants.CENTER);
+            option.setVerticalTextPosition(SwingConstants.BOTTOM);
+            option.setForeground(avatar == rabbits[player] ? GOLD : IVORY);
+            option.setRolloverEnabled(true);
+            option.getModel().addChangeListener(event ->
+                    option.setForeground(option.getModel().isRollover() || avatar == rabbits[player] ? GOLD : IVORY));
+            option.setContentAreaFilled(false);
+            option.setBorder(BorderFactory.createLineBorder(avatar == rabbits[player] ? GOLD : NAVY, 2));
+            option.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            for (int i = 0; i < playerCount; i++) {
+                if (rabbits[i] == avatar && i != player) {
+                    option.setToolTipText("Swap with Player " + (i + 1));
+                }
+            }
+            option.addActionListener(event -> {
+                menu.setVisible(false);
+                // Keep hidden rows unique too, in case the player count increases.
+                for (int i = 0; i < rabbits.length; i++) {
+                    if (rabbits[i] == avatar) rabbits[i] = rabbits[player];
+                }
+                rabbits[player] = avatar;
+                refreshRabbits();
+                clearError();
+            });
+            menu.add(option);
+        }
+        return menu;
+    }
+
+    private void refreshRabbits() {
+        for (int i = 0; i < rabbits.length; i++) {
+            rabbitButtons[i].setIcon(RabbitIcons.icon(rabbits[i], 48));
+            String label = "Choose rabbit for Player " + (i + 1) + " (" + rabbits[i] + ")";
+            rabbitButtons[i].setToolTipText(label);
+            rabbitButtons[i].getAccessibleContext().setAccessibleName(label);
+        }
+    }
+
     private JPanel createColorPalette(int playerIndex) {
         JPanel palette = new JPanel(
-                new FlowLayout(FlowLayout.CENTER, 8, 4)
+                new FlowLayout(FlowLayout.CENTER, 8, 8)
         );
         palette.setOpaque(false);
         palette.setPreferredSize(
@@ -603,7 +656,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
             slots.add(
                     new GameConfig.Slot(
                             nameFields[i].getText(),
-                            selectedColors[i]
+                            selectedColors[i], rabbits[i]
                     )
             );
         }

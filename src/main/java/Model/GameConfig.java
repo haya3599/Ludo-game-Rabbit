@@ -43,16 +43,26 @@ public final class GameConfig {
     }
 
     /**
-     * A name and colour collected from the setup screen. Values may be invalid;
+     * A name, colour and avatar collected from the setup screen. Values may be invalid;
      * {@link GameConfigValidator} decides whether a game may start.
      */
     public static final class Slot {
         private final String name;
         private final PlayerColor color;
+        private final Avatar avatar;
 
         public Slot(String name, PlayerColor color) {
+            this(name, color, Avatar.defaultFor(color));
+        }
+
+        public Slot(String name, PlayerColor color, Avatar avatar) {
+            this.avatar = avatar;
             this.name = name;
             this.color = color;
+        }
+
+        public Avatar getAvatar() {
+            return avatar;
         }
 
         public String getName() {

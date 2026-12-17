@@ -61,11 +61,27 @@ public final class GameScreen extends JPanel {
 
     private final JLabel turnLabel = new JLabel("Turn 1");
     private final JLabel playerLabel = new JLabel("Player 1");
-    private final JLabel playerCaption = new JLabel("", SwingConstants.CENTER);
-    private final JPanel playerCard = new JPanel(new BorderLayout()) {
+    private final JLabel portrait = new JLabel() {
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = quality(graphics);
-            g.setPaint(new GradientPaint(0, 0, getBackground(), 0, getHeight(), getBackground().darker()));
+            g.clip(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 24, 24));
+            super.paintComponent(g);
+            g.dispose();
+        }
+    };
+    private final JLabel playerColor = new JLabel("", SwingConstants.CENTER) {
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = quality(graphics);
+            g.setColor(getBackground());
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
+            g.dispose();
+            super.paintComponent(graphics);
+        }
+    };
+    private final JPanel playerCard = new JPanel(new BorderLayout(14, 0)) {
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = quality(graphics);
+            g.setPaint(new GradientPaint(0, 0, new Color(73, 23, 76), getWidth(), getHeight(), DARK));
             g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 18, 18);
             g.setColor(LIGHT_GOLD);
             g.setStroke(new BasicStroke(2));
@@ -152,20 +168,35 @@ public final class GameScreen extends JPanel {
         mode.setForeground(LIGHT_GOLD);
         center(mode);
 
-        turnLabel.setFont(new Font("Serif", Font.BOLD, 43));
-        turnLabel.setForeground(LIGHT_GOLD);
-        center(turnLabel);
-
         JLabel elapsedCaption = caption("Elapsed Time");
 
-        fixed(playerCard, 290, 64);
+        fixed(playerCard, 310, 108);
         playerCard.setOpaque(false);
-        playerCard.setBorder(new EmptyBorder(7, 12, 5, 12));
-        playerCaption.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        playerLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        playerCard.setBorder(new EmptyBorder(6, 8, 6, 12));
+        playerCard.add(portrait, BorderLayout.WEST);
+
+        JPanel identity = new JPanel(new BorderLayout());
+        identity.setOpaque(false);
+        identity.setBorder(new EmptyBorder(6, 0, 6, 0));
+        JLabel heading = new JLabel("NOW PLAYING");
+        heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        heading.setForeground(GOLD);
+        identity.add(heading, BorderLayout.NORTH);
+        playerLabel.setForeground(Color.WHITE);
         playerLabel.putClientProperty("html.disable", true);
-        playerCard.add(playerCaption, BorderLayout.NORTH);
-        playerCard.add(playerLabel, BorderLayout.CENTER);
+        identity.add(playerLabel, BorderLayout.CENTER);
+
+        JPanel details = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        details.setOpaque(false);
+        playerColor.setPreferredSize(new Dimension(72, 23));
+        playerColor.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        turnLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        turnLabel.setForeground(LIGHT_GOLD);
+        details.add(playerColor);
+        details.add(Box.createHorizontalStrut(12));
+        details.add(turnLabel);
+        identity.add(details, BorderLayout.SOUTH);
+        playerCard.add(identity, BorderLayout.CENTER);
 
         JPanel diceRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
         diceRow.setOpaque(false);
@@ -219,7 +250,6 @@ public final class GameScreen extends JPanel {
         side.add(royalTitle(mode, 285, 38));
         side.add(Box.createVerticalStrut(3));
         side.add(ornament(220, 12));
-        side.add(turnLabel);
         side.add(Box.createVerticalStrut(5));
 
         side.add(playerCard);
@@ -767,19 +797,20 @@ public final class GameScreen extends JPanel {
         if (displayedPlayer != player) {
             setDiceRoll(null);
             displayedPlayer = player;
+            portrait.setIcon(RabbitIcons.icon(player.getAvatar(), 96));
+            portrait.getAccessibleContext().setAccessibleName(player.getAvatar().name());
             board.activateCastle(player.getColor());
         }
 
         PlayerColor color = player.getColor();
-        playerCard.setBackground(new Color(color.getRed(), color.getGreen(), color.getBlue()));
-        Color ink = color == PlayerColor.YELLOW ? DARK : Color.WHITE;
-        playerCaption.setForeground(ink);
-        playerCaption.setText("NOW PLAYING  •  " + color.getDisplayName().toUpperCase(Locale.ROOT));
-        playerLabel.setForeground(ink);
+        playerColor.setBackground(new Color(color.getRed(), color.getGreen(), color.getBlue()));
+        playerColor.setForeground(color == PlayerColor.YELLOW ? DARK : Color.WHITE);
+        playerColor.setText(color.getDisplayName());
         playerLabel.setText(player.getName());
         playerLabel.setToolTipText(player.getName());
         Font font = new Font(Font.SANS_SERIF, Font.BOLD, 27);
         int available = playerCard.getPreferredSize().width - playerCard.getInsets().left - playerCard.getInsets().right;
+        available -= portrait.getPreferredSize().width + ((BorderLayout) playerCard.getLayout()).getHgap();
         int width = playerLabel.getFontMetrics(font).stringWidth(player.getName());
         if (width > available) font = font.deriveFont(Math.max(15f, font.getSize2D() * available / width));
         playerLabel.setFont(font);
@@ -1124,6 +1155,7 @@ public final class GameScreen extends JPanel {
             JLabel row = new JLabel((index + 1) + ".  " + player.getName()
                     + "  (" + player.getColor().getDisplayName() + ")"
                     + (player.isFinished() ? " — Finished" : " — Remaining player"));
+            row.setIcon(RabbitIcons.icon(player.getAvatar(), 30));
             row.setFont(new Font("SansSerif", Font.BOLD, 21));
             row.setForeground(index == 0 ? LIGHT_GOLD : SOFT);
             if (index == 0) winnerRow = row;
