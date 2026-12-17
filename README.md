@@ -45,6 +45,7 @@ ludo-game/
 - Medium and Hard include question squares backed by 40 course questions. Correct and incorrect answers move the piece by one, two, or three steps, based on question difficulty.
 - Surprise squares resolve one of six effects with the probabilities specified in the project brief. Effect movement follows route limits and Double Blocks. Each landing can trigger another question or surprise, forward or backward, for the owner of the piece that landed.
 - Question Management uses a local SQLite database. Administrators can search, filter, add, edit, delete, and export questions. Super Admins also manage administrator accounts.
+- Game History saves completed matches and displays their results.
 
 ## Build
 
@@ -63,6 +64,12 @@ The JAR runs on a desktop with Java and includes the game resources.
 The speaker button beside **Back to Home** opens the sound and animation settings. It includes master mute, separate sound and music volume controls, animation speed, reduced motion, and movement previews. Settings are saved locally. Background music is off by default.
 
 The sound cues and the instrumental loop in `src/main/resources/audio` were synthesized for this project. The game-over cue also mixes three CC0 crowd recordings, documented in [the packaged audio credits](src/main/resources/audio/victory-credits.txt). The results celebration uses the sound-effects volume and follows the mute and reduced-motion settings.
+
+## Game History
+
+Select **Game History** on the home screen to review past results. Only completed games are saved. The table shows the date and time, difficulty, final rankings, and duration.
+
+The CSV file is stored at `%USERPROFILE%\.ludo-royal\game-history.csv` on Windows and `~/.ludo-royal/game-history.csv` on macOS and Linux.
 
 ## Question and administrator management
 
