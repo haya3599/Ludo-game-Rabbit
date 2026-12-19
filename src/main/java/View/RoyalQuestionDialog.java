@@ -6,7 +6,11 @@ import Model.Question;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class RoyalQuestionDialog {
 
@@ -26,7 +30,11 @@ public final class RoyalQuestionDialog {
     }
 
     public static int show(Component parent, Question question, String playerName, Color playerColor) {
+        return show(parent, question, playerName, playerColor,
+                RoyalDialogSupport.usableBounds(parent));
+    }
 
+    static int show(Component parent, Question question, String playerName, Color playerColor, Rectangle bounds) {
         Window owner = SwingUtilities.getWindowAncestor(parent);
 
         JDialog dialog = new JDialog(
@@ -37,21 +45,15 @@ public final class RoyalQuestionDialog {
 
         dialog.setUndecorated(true);
         dialog.setBackground(new Color(0, 0, 0, 0));
-        dialog.setDefaultCloseOperation(
-                WindowConstants.DISPOSE_ON_CLOSE
-        );
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
         int[] selected = {-1};
         int[] result = {-1};
 
-        Rectangle bounds = owner != null
-                ? owner.getGraphicsConfiguration().getBounds()
-                : GraphicsEnvironment.getLocalGraphicsEnvironment()
-                    .getMaximumWindowBounds();
-
-        int width = Math.min(900, bounds.width - 70);
-        int sidebarWidth = Math.min(250, width / 3);
-        int answerWidth = width - sidebarWidth - 110;
+        int width = RoyalDialogSupport.contentWidth(bounds, 900);
+        int sidebarWidth = Math.min(250, Math.max(158, width / 3));
+        int padding = width < 650 ? 14 : 25;
+        int answerWidth = width - 20 - sidebarWidth - 2 * padding;
 
         JPanel root = new JPanel(new BorderLayout()) {
 
@@ -145,8 +147,7 @@ g.drawRoundRect(
 
         sidebar.setOpaque(false);
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
-        sidebar.setPreferredSize(new Dimension(sidebarWidth, 450));
-        sidebar.setBorder(new EmptyBorder(24, 18, 22, 18));
+        sidebar.setBorder(new EmptyBorder(24, 8, 22, 8));
 
         sidebar.add(Box.createVerticalGlue());
 
@@ -192,6 +193,9 @@ g.drawRoundRect(
         sidebar.add(Box.createVerticalStrut(6));
 
         JLabel identity = label(playerName, 20, CREAM, Font.BOLD, "SansSerif");
+        identity.putClientProperty("html.disable", Boolean.TRUE);
+        identity.setToolTipText(playerName);
+        identity.getAccessibleContext().setAccessibleName("Respondent: " + playerName);
         if (playerColor != null) {
             identity.setIcon(new Icon() {
                 public int getIconWidth() { return 15; }
@@ -203,7 +207,21 @@ g.drawRoundRect(
             });
             identity.setIconTextGap(8);
         }
-        sidebar.add(identity);
+        int nameWidth = sidebarWidth - 16 - (playerColor == null ? 0 : 23);
+        if (identity.getFontMetrics(identity.getFont()).stringWidth(playerName) <= nameWidth) {
+            sidebar.add(identity);
+        } else {
+            JTextArea name = RoyalDialogSupport.wrappedText(playerName, identity.getFont(), CREAM);
+            name.setFocusable(false);
+            name.getAccessibleContext().setAccessibleName("Respondent: " + playerName);
+            RoyalDialogSupport.sizeText(name, nameWidth);
+            JPanel respondent = new JPanel(new BorderLayout(8, 0));
+            respondent.setOpaque(false);
+            respondent.add(new JLabel(identity.getIcon()), BorderLayout.WEST);
+            respondent.add(name, BorderLayout.CENTER);
+            respondent.setMaximumSize(respondent.getPreferredSize());
+            sidebar.add(respondent);
+        }
 
         sidebar.add(Box.createVerticalStrut(16));
 
@@ -250,6 +268,7 @@ g.drawRoundRect(
                 10, GOLD, Font.PLAIN, "SansSerif"
         ));
 
+        sidebar.setPreferredSize(new Dimension(sidebarWidth, sidebar.getPreferredSize().height));
         root.add(sidebar, BorderLayout.WEST);
 
         // RIGHT SIDE: Question and answers
@@ -258,7 +277,7 @@ g.drawRoundRect(
 
         content.setOpaque(false);
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(24, 26, 24, 24));
+        content.setBorder(new EmptyBorder(24, padding, 24, padding));
 
         JLabel section = new JLabel("KNOWLEDGE CHALLENGE");
 
@@ -299,29 +318,10 @@ g.drawRoundRect(
         questionCard.setOpaque(false);
         questionCard.setBorder(new EmptyBorder(18, 18, 18, 18));
 
-        JTextArea prompt = new JTextArea(question.getPrompt());
-
-prompt.setFont(new Font("SansSerif", Font.BOLD, 19));
-prompt.setForeground(CREAM);
-
-prompt.setOpaque(false);
-prompt.setEditable(false);
-prompt.setFocusable(false);
-
-prompt.setLineWrap(true);
-prompt.setWrapStyleWord(true);
-
-prompt.setBorder(null);
-prompt.setMargin(new Insets(0, 0, 0, 0));
-
-prompt.setSize(
-        new Dimension(Math.max(100, answerWidth - 40), Short.MAX_VALUE)
-);
-
-prompt.setPreferredSize(new Dimension(
-        Math.max(100, answerWidth - 40),
-        prompt.getPreferredSize().height
-));
+        JTextArea prompt = RoyalDialogSupport.wrappedText(question.getPrompt(), new Font("SansSerif", Font.BOLD, 19), CREAM);
+        prompt.getAccessibleContext().setAccessibleName("Question prompt");
+        RoyalDialogSupport.readableText(prompt, LIGHT_GOLD);
+        RoyalDialogSupport.sizeText(prompt, answerWidth - 36);
 
         questionCard.add(prompt, BorderLayout.CENTER);
 
@@ -335,7 +335,154 @@ prompt.setPreferredSize(new Dimension(
         content.add(questionCard);
         content.add(Box.createVerticalStrut(18));
 
-        JButton submit = new JButton("Confirm Answer") {
+        JButton submit = royalButton("Confirm Answer", true);
+        RoyalDialogSupport.action(submit, "Submit the selected answer and reveal the result.");
+        submit.setEnabled(false);
+
+        JButton skip = royalButton("Skip Question", false);
+        RoyalDialogSupport.action(skip, "Review the movement penalty before skipping this question.");
+        boolean[] confirmingSkip = {false};
+        Runnable requestSkip = () -> {
+            if (confirmingSkip[0] || !dialog.isShowing()) return;
+            confirmingSkip[0] = true;
+            try {
+                String movement = steps == 1 ? "one step" : steps + " steps";
+                JButton keepAnswering = new JButton("Keep Answering");
+                JButton confirmSkip = new JButton("Skip Question");
+                RoyalDialogSupport.action(keepAnswering, "Return to the question and keep your selection.");
+                RoyalDialogSupport.action(confirmSkip, "Skip the question and accept the movement penalty.");
+                JOptionPane warning = new JOptionPane(
+                        new String[]{"Skipping counts as an incorrect answer.",
+                                "Your piece will try to move back " + movement + ".",
+                                "The board rules determine how far it can move."},
+                        JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
+                        new Object[]{keepAnswering, confirmSkip}, keepAnswering);
+                keepAnswering.addActionListener(event -> warning.setValue(keepAnswering));
+                confirmSkip.addActionListener(event -> warning.setValue(confirmSkip));
+                JDialog confirmation = warning.createDialog(dialog, "Skip Royal Challenge?");
+                RoyalDialogSupport.focusOrder(confirmation, List.of(keepAnswering, confirmSkip));
+                Component previousFocus = dialog.getFocusOwner();
+                try {
+                    confirmation.setVisible(true);
+                } finally {
+                    confirmation.dispose();
+                }
+                if (warning.getValue() == confirmSkip) {
+                    dialog.dispose();
+                } else if (previousFocus != null) {
+                    previousFocus.requestFocusInWindow();
+                }
+            } finally {
+                confirmingSkip[0] = false;
+            }
+        };
+        skip.addActionListener(event -> requestSkip.run());
+
+        ButtonGroup group = new ButtonGroup();
+        List<JComponent> focusOrder = new ArrayList<>();
+        focusOrder.add(prompt);
+
+        for (int i = 0; i < question.getChoices().size(); i++) {
+
+            final int index = i;
+            final char letter = (char) ('A' + i);
+            String choice = question.getChoices().get(i);
+            JTextArea answer = RoyalDialogSupport.wrappedText(choice, new Font("SansSerif", Font.PLAIN, 15), CREAM);
+            RoyalDialogSupport.sizeText(answer, answerWidth - 100);
+
+            JToggleButton option = new JToggleButton() {
+
+                @Override
+                protected void paintComponent(Graphics graphics) {
+                    Graphics2D g = prepare(graphics);
+                    int w = getWidth();
+                    int h = getHeight();
+                    Color top = isSelected() ? new Color(106, 79, 48)
+                            : getModel().isRollover() ? new Color(84, 46, 105) : new Color(61, 32, 81);
+                    Color bottom = isSelected() ? new Color(65, 44, 49)
+                            : getModel().isRollover() ? new Color(58, 28, 80) : new Color(43, 21, 61);
+                    g.setPaint(new GradientPaint(0, 0, top, 0, h, bottom));
+                    g.fillRoundRect(1, 1, w - 2, h - 2, 16, 16);
+                    g.setColor(isSelected() ? LIGHT_GOLD : new Color(113, 80, 133));
+                    g.drawRoundRect(1, 1, w - 3, h - 3, 16, 16);
+
+                    int badgeY = (h - 34) / 2;
+                    g.setPaint(new GradientPaint(0, badgeY,
+                            isSelected() ? LIGHT_GOLD : new Color(100, 62, 120),
+                            0, badgeY + 34, isSelected() ? GOLD : new Color(65, 34, 85)));
+                    g.fillRoundRect(12, badgeY, 34, 34, 10, 10);
+                    g.setColor(isSelected() ? DARK : LIGHT_GOLD);
+                    g.setFont(new Font("SansSerif", Font.BOLD, 16));
+                    g.drawString(String.valueOf(letter), 29 - g.getFontMetrics().charWidth(letter) / 2, badgeY + 23);
+
+                    int cx = w - 22;
+                    int cy = h / 2;
+                    g.setColor(isSelected() ? LIGHT_GOLD : MUTED);
+                    g.drawOval(cx - 6, cy - 6, 12, 12);
+                    if (isSelected()) g.fillOval(cx - 3, cy - 3, 6, 6);
+                    RoyalDialogSupport.focusRing(g, this, CREAM);
+                    g.dispose();
+
+                    Graphics answerGraphics = graphics.create(60, (h - answer.getHeight()) / 2,
+                            answer.getWidth(), answer.getHeight());
+                    answer.paint(answerGraphics);
+                    answerGraphics.dispose();
+                }
+            };
+            option.setOpaque(false);
+            option.setContentAreaFilled(false);
+            option.setBorderPainted(false);
+            option.setRolloverEnabled(true);
+            option.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            option.getAccessibleContext().setAccessibleName(letter + ". " + choice);
+            RoyalDialogSupport.action(option, "Select this answer. Use Confirm Answer to submit it.");
+            sizeButton(option, answerWidth, Math.max(58, answer.getHeight() + 24));
+            option.addActionListener(event -> {
+                selected[0] = index;
+                submit.setEnabled(true);
+            });
+            group.add(option);
+            focusOrder.add(option);
+            content.add(option);
+            content.add(Box.createVerticalStrut(9));
+        }
+
+        sizeButton(submit, answerWidth, 50);
+        submit.addActionListener(event -> {
+            if (selected[0] >= 0 && result[0] < 0 && dialog.isShowing()) {
+                result[0] = selected[0];
+                dialog.dispose();
+            }
+        });
+        sizeButton(skip, answerWidth, 42);
+        content.add(submit);
+        content.add(Box.createVerticalStrut(8));
+        content.add(skip);
+        root.add(content, BorderLayout.CENTER);
+
+        dialog.getRootPane().registerKeyboardAction(event -> requestSkip.run(), KeyStroke.getKeyStroke("ESCAPE"),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent event) {
+                requestSkip.run();
+            }
+        });
+        RoyalDialogSupport.fit(dialog, root, bounds, width, Math.max(480, root.getPreferredSize().height), DARK);
+        focusOrder.add(submit);
+        focusOrder.add(skip);
+        RoyalDialogSupport.focusOrder(dialog, focusOrder);
+        RoyalDialogSupport.show(parent, dialog);
+        return result[0];
+    }
+
+    private static void sizeButton(AbstractButton button, int width, int height) {
+        button.setAlignmentX(Component.LEFT_ALIGNMENT);
+        button.setPreferredSize(new Dimension(width, height));
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+    }
+
+    private static JButton royalButton(String text, boolean primary) {
+        JButton submit = new JButton(text) {
 
             @Override
             protected void paintComponent(Graphics graphics) {
@@ -351,6 +498,11 @@ prompt.setPreferredSize(new Dimension(
                             0, 0, new Color(84, 65, 97),
                             0, h, new Color(58, 43, 71)
                     ));
+
+                } else if (!primary) {
+                    g.setPaint(new GradientPaint(0, 0,
+                            getModel().isRollover() ? new Color(93, 52, 115) : new Color(70, 39, 92),
+                            0, h, DARK));
 
                 } else if (getModel().isPressed()) {
 
@@ -391,7 +543,7 @@ new Color[]{
 
                 g.setFont(getFont());
 
-                g.setColor(isEnabled() ? DARK : MUTED);
+                g.setColor(!isEnabled() ? MUTED : primary ? DARK : CREAM);
 
                 FontMetrics fm = g.getFontMetrics();
 
@@ -401,11 +553,7 @@ new Color[]{
                         (h - fm.getHeight()) / 2 + fm.getAscent()
                 );
 
-                if (hasFocus()) {
-                    g.drawRoundRect(
-                            5, 5, w - 11, h - 11, 10, 10
-                    );
-                }
+                RoyalDialogSupport.focusRing(g, this, primary ? DARK : CREAM);
 
                 g.dispose();
             }
@@ -417,222 +565,8 @@ new Color[]{
         submit.setBorderPainted(false);
         submit.setFocusPainted(false);
         submit.setRolloverEnabled(true);
-        submit.setEnabled(false);
         submit.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-        ButtonGroup group = new ButtonGroup();
-
-        for (int i = 0; i < question.getChoices().size(); i++) {
-
-            final int index = i;
-            final char letter = (char) ('A' + i);
-
-            JToggleButton option = new JToggleButton(
-                    html(question.getChoices().get(i), answerWidth - 55)
-            ) {
-
-                @Override
-                protected void paintComponent(Graphics graphics) {
-
-                    Graphics2D g = prepare(graphics);
-
-                    int w = getWidth();
-                    int h = getHeight();
-
-                    Color top;
-                    Color bottom;
-
-                    if (isSelected()) {
-                        top = new Color(106, 79, 48);
-                        bottom = new Color(65, 44, 49);
-                    } else if (getModel().isRollover()) {
-                        top = new Color(84, 46, 105);
-                        bottom = new Color(58, 28, 80);
-                    } else {
-                        top = new Color(61, 32, 81);
-                        bottom = new Color(43, 21, 61);
-                    }
-
-                    g.setPaint(new GradientPaint(
-                            0, 0, top, 0, h, bottom
-                    ));
-
-                    g.fillRoundRect(
-                            1, 1, w - 2, h - 2, 16, 16
-                    );
-
-                    g.setColor(isSelected()
-                            ? LIGHT_GOLD
-                            : new Color(113, 80, 133));
-
-                    g.setStroke(new BasicStroke(
-                            isSelected() ? 1.4f : 0.8f
-                    ));
-
-                    g.drawRoundRect(
-                            1, 1, w - 3, h - 3, 16, 16
-                    );
-
-                    int badgeY = (h - 34) / 2;
-
-                    g.setPaint(new GradientPaint(
-                            0, badgeY,
-                            isSelected() ? LIGHT_GOLD : new Color(100, 62, 120),
-                            0, badgeY + 34,
-                            isSelected() ? GOLD : new Color(65, 34, 85)
-                    ));
-
-                    g.fillRoundRect(12, badgeY, 34, 34, 10, 10);
-
-                    g.setColor(isSelected() ? DARK : LIGHT_GOLD);
-                    g.setFont(new Font("SansSerif", Font.BOLD, 16));
-
-                    String letterText = String.valueOf(letter);
-
-                    g.drawString(
-                            letterText,
-                            29 - g.getFontMetrics()
-                                    .stringWidth(letterText) / 2,
-                            badgeY + 23
-                    );
-
-                    int cx = w - 22;
-                    int cy = h / 2;
-
-                    g.setColor(isSelected()
-                            ? LIGHT_GOLD
-                            : new Color(143, 115, 159));
-
-                    g.drawOval(cx - 6, cy - 6, 12, 12);
-
-                    if (isSelected()) {
-                        g.fillOval(cx - 3, cy - 3, 6, 6);
-                    }
-
-                    if (hasFocus()) {
-
-    g.setColor(new Color(255, 232, 181, 90));
-    g.setStroke(new BasicStroke(0.7f));
-
-    g.drawRoundRect(
-            4, 4, w - 9, h - 9, 12, 12
-    );
-}
-
-                    g.dispose();
-
-                    // Native Swing button renders the answer text.
-                    super.paintComponent(graphics);
-                }
-            };
-
-            option.setFont(new Font("SansSerif", Font.PLAIN, 15));
-            option.setForeground(CREAM);
-            option.setHorizontalAlignment(SwingConstants.LEFT);
-
-            option.setOpaque(false);
-            option.setContentAreaFilled(false);
-            option.setBorderPainted(false);
-            option.setFocusPainted(false);
-            option.setRolloverEnabled(true);
-
-            option.setBorder(new EmptyBorder(12, 60, 12, 40));
-
-            option.setCursor(
-                    Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            );
-
-            int height = Math.max(
-                    58, option.getPreferredSize().height
-            );
-
-            option.setPreferredSize(new Dimension(
-                    width - sidebarWidth - 70, height
-            ));
-
-            option.setMaximumSize(new Dimension(
-                    Integer.MAX_VALUE, height
-            ));
-
-            option.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-            option.addActionListener(event -> {
-
-                selected[0] = index;
-                submit.setEnabled(true);
-                content.repaint();
-            });
-
-            group.add(option);
-            content.add(option);
-            content.add(Box.createVerticalStrut(9));
-        }
-
-        content.add(Box.createVerticalStrut(8));
-
-        submit.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        submit.setPreferredSize(new Dimension(
-                width - sidebarWidth - 70, 50
-        ));
-
-        submit.setMaximumSize(new Dimension(
-                Integer.MAX_VALUE, 50
-        ));
-
-        submit.addActionListener(event -> {
-
-            if (selected[0] >= 0) {
-                result[0] = selected[0];
-                dialog.dispose();
-            }
-        });
-
-        content.add(submit);
-        content.add(Box.createVerticalGlue());
-
-        root.add(content, BorderLayout.CENTER);
-
-        root.setPreferredSize(new Dimension(
-                width,
-                Math.max(480, root.getPreferredSize().height)
-        ));
-
-        dialog.setContentPane(root);
-        dialog.getRootPane().setDefaultButton(submit);
-
-        dialog.getRootPane().registerKeyboardAction(
-                event -> dialog.dispose(),
-                KeyStroke.getKeyStroke("ESCAPE"),
-                JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
-
-        dialog.pack();
-
-        if (dialog.getHeight() > bounds.height - 80) {
-
-            JScrollPane scroll = new JScrollPane(root);
-
-            scroll.setBorder(null);
-
-            scroll.setHorizontalScrollBarPolicy(
-                    JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
-            );
-
-            scroll.getViewport().setBackground(DARK);
-
-            dialog.setContentPane(scroll);
-
-            dialog.setSize(
-                    Math.min(width + 18, bounds.width - 30),
-                    bounds.height - 80
-            );
-        }
-
-        dialog.setLocationRelativeTo(parent);
-        RoyalEventDialog.showDimmed(parent, dialog);
-
-        return result[0];
+        return submit;
     }
 
     private static Graphics2D prepare(Graphics graphics) {
@@ -697,20 +631,4 @@ new Color[]{
 
         return component;
     }
-
-    private static String html(String text, int width) {
-
-    String escaped = text
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;");
-
-    return "<html><table width='"
-            + Math.max(100, width - 30)
-            + "' cellspacing='0' cellpadding='0'>"
-            + "<tr><td>"
-            + escaped
-            + "</td></tr></table></html>";
-}
 }

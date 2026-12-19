@@ -103,6 +103,7 @@ public final class GameScreen extends JPanel {
     private long elapsedSeconds;
     private final JLabel historySaveFailure = caption("This game could not be saved to history.");
     private final JLabel historySaving = caption("Saving game…");
+    private final RoyalDialogSupport.KeyboardHandoff royalKeyboard = new RoyalDialogSupport.KeyboardHandoff();
     private boolean savingHistory;
     private boolean rematchRequested;
     private JButton rematchButton;
@@ -867,6 +868,10 @@ public final class GameScreen extends JPanel {
                 new Color(color.getRed(), color.getGreen(), color.getBlue()));
     }
 
+    RoyalDialogSupport.KeyboardHandoff royalKeyboardHandoff() {
+        return royalKeyboard;
+    }
+
     public void setMessage(String text) {
         message.setText(text == null ? " " : text);
     }
@@ -1121,6 +1126,7 @@ public final class GameScreen extends JPanel {
     private void deactivatePresentation() {
         if (presentationDeactivated) return;
         presentationDeactivated = true;
+        royalKeyboard.close();
         timeline.cancel();
         openingProgress = 1.0;
         cosmetics.stop();
@@ -1145,6 +1151,7 @@ public final class GameScreen extends JPanel {
     private void showResults(List<Player> rankings, String elapsedTime, CelebrationMode mode) {
         if (finished || presentationDeactivated) return;
         finished = true;
+        royalKeyboard.close();
         freezeTime();
         setRollEnabled(false);
         setHighlights(List.of());
