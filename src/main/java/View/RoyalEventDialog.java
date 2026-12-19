@@ -4,7 +4,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.geom.Path2D;
-import java.awt.event.KeyEvent;
+import java.util.List;
 import Model.GameplayEvent;
 
 public final class RoyalEventDialog {
@@ -33,7 +33,11 @@ public final class RoyalEventDialog {
 
     static void show(GameScreen parent, GameplayEvent.Cue cue, EffectSettings settings, AudioManager audio) {
         if (!parent.isShowing() || cue.royalOutcome() == null) return;
+        show(parent, cue, settings, audio, RoyalDialogSupport.usableBounds(parent));
+    }
 
+    static void show(GameScreen parent, GameplayEvent.Cue cue, EffectSettings settings, AudioManager audio,
+                     Rectangle bounds) {
         RoyalScript script = RoyalScript.forOutcome(cue.royalOutcome());
         boolean surprise = cue.type() == GameplayEvent.Type.SURPRISE_POSITIVE
                 || cue.type() == GameplayEvent.Type.SURPRISE_NEGATIVE;
@@ -47,16 +51,15 @@ public final class RoyalEventDialog {
         Window owner = SwingUtilities.getWindowAncestor(parent);
         JDialog dialog = new JDialog(owner, "Royal Event", Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setUndecorated(true);
-        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        Rectangle bounds = owner.getGraphicsConfiguration().getBounds();
-        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(owner.getGraphicsConfiguration());
-        int width = Math.min(860, bounds.width - insets.left - insets.right - 32);
-        int height = Math.min(490, bounds.height - insets.top - insets.bottom - 32);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        int width = RoyalDialogSupport.contentWidth(bounds, 860);
         int inset = width < 650 ? 18 : 34;
         RoyalFrame frame = new RoyalFrame(shadow);
         frame.setLayout(new BorderLayout(inset, 0));
         frame.setBorder(new EmptyBorder(24, inset, 24, inset));
-        avatar.setPreferredSize(new Dimension(width * 43 / 100 - inset, height - 48));
+        int avatarWidth = width * (width < 650 ? 34 : 43) / 100 - inset;
+        int detailWidth = width - avatarWidth - 3 * inset;
+        avatar.setPreferredSize(new Dimension(avatarWidth, 220));
         frame.add(avatar, BorderLayout.WEST);
 
         JPanel details = new JPanel(new GridBagLayout());
@@ -70,39 +73,39 @@ public final class RoyalEventDialog {
         String result = surprise ? !available ? "No eligible opponent"
                 : cue.type() == GameplayEvent.Type.SURPRISE_POSITIVE ? "Royal Reward" : "Royal Setback"
                 : positive ? "Correct Answer!" : "Incorrect Answer";
-        details.add(label(result, "Georgia", width < 650 ? 22 : 31, light), row);
+        dialog.getAccessibleContext().setAccessibleName(result);
+        details.add(wrappingText(result, "Georgia", width < 650 ? 22 : 31, light, detailWidth), row);
+
+        if (cue.affectedPlayer() != null) {
+            String name = cue.affectedPlayer().getName();
+            JComponent recipient = wrappingText(name, "SansSerif", 14, CREAM, detailWidth);
+            recipient.getAccessibleContext().setAccessibleName("Affected player: " + name);
+            recipient.setMinimumSize(new Dimension(0, recipient.getPreferredSize().height));
+            recipient.setToolTipText(name);
+            details.add(recipient, row);
+        }
 
         boolean showRoll = cue.royalOutcome().kind() == Model.RoyalOutcome.Kind.OPPONENT_RETREAT;
         if (showRoll) {
-            details.add(label(cue.message().split("\\.", 2)[0], "SansSerif", 13, CREAM), row);
+            details.add(wrappingText(cue.message().split("\\.", 2)[0], "SansSerif", 13, CREAM, detailWidth), row);
         }
 
         SpeechBubble bubble = new SpeechBubble(script.subtitle(), width < 650 ? 15 : 18);
-        int textWidth = width - avatar.getPreferredSize().width - 3 * inset - 42;
-        bubble.text.setSize(Math.max(80, textWidth), 1);
-        int subtitleHeight = bubble.text.getPreferredSize().height + 32;
-        JScrollPane subtitle = new JScrollPane(bubble, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        subtitle.setBorder(null);
-        subtitle.setOpaque(false);
-        subtitle.getViewport().setOpaque(false);
-        subtitle.setPreferredSize(new Dimension(0, Math.min(subtitleHeight, Math.max(84, height - 200))));
+        RoyalDialogSupport.readableText(bubble.text, GOLD);
+        RoyalDialogSupport.sizeText(bubble.text, detailWidth - 41);
         row.insets = new Insets(4, 0, 16, 0);
-        details.add(subtitle, row);
+        details.add(bubble, row);
 
         JButton next = new ContinueButton();
+        RoyalDialogSupport.action(next, "Close this result and return to the game.");
         next.addActionListener(event -> dialog.dispose());
         row.insets = new Insets(0, 0, 0, 0);
         details.add(next, row);
         frame.add(details, BorderLayout.CENTER);
 
-        dialog.setContentPane(frame);
-        JRootPane root = dialog.getRootPane();
-        root.setDefaultButton(next);
-        root.registerKeyboardAction(event -> next.doClick(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialog.setSize(width, height);
-        dialog.setLocationRelativeTo(parent);
+        int height = Math.max(Math.min(490, bounds.height - 24), frame.getPreferredSize().height);
+        RoyalDialogSupport.fit(dialog, frame, bounds, width, height, new Color(24, 8, 39));
+        RoyalDialogSupport.focusOrder(dialog, List.of(bubble.text, next));
 
         AudioManager.Narration speech = audio == null ? null : audio.narrate(script.recording());
         Timer animation = new Timer(32, null);
@@ -119,7 +122,7 @@ public final class RoyalEventDialog {
                 avatar.animate(0, true);
                 animation.start();
             }
-            showDimmed(parent, dialog);
+            RoyalDialogSupport.show(parent, dialog);
         } finally {
             animation.stop();
             if (speech != null) speech.close();
@@ -132,6 +135,19 @@ public final class RoyalEventDialog {
         label.setForeground(color);
         label.setFont(new Font(font, Font.BOLD, size));
         return label;
+    }
+
+    private static JComponent wrappingText(String text, String font, int size, Color color, int width) {
+        JLabel label = label("", font, size, color);
+        if (label.getFontMetrics(label.getFont()).stringWidth(text) <= width) {
+            label.putClientProperty("html.disable", Boolean.TRUE);
+            label.setText(text);
+            return label;
+        }
+        JTextArea wrapped = RoyalDialogSupport.wrappedText(text, label.getFont(), color);
+        wrapped.setFocusable(false);
+        RoyalDialogSupport.sizeText(wrapped, width);
+        return wrapped;
     }
 
     private static Graphics2D painting(Graphics graphics) {
@@ -198,13 +214,7 @@ public final class RoyalEventDialog {
             super(new BorderLayout());
             setOpaque(false);
             setBorder(new EmptyBorder(15, 25, 16, 16));
-            text = new JTextArea(subtitle);
-            text.setFont(new Font("SansSerif", Font.PLAIN, fontSize));
-            text.setForeground(CREAM);
-            text.setOpaque(false);
-            text.setEditable(false);
-            text.setLineWrap(true);
-            text.setWrapStyleWord(true);
+            text = RoyalDialogSupport.wrappedText(subtitle, new Font("SansSerif", Font.PLAIN, fontSize), CREAM);
             text.getAccessibleContext().setAccessibleName("Royal Rabbit subtitle");
             add(text, BorderLayout.CENTER);
         }
@@ -249,9 +259,10 @@ public final class RoyalEventDialog {
             Color bottom = getModel().isPressed() ? new Color(181, 106, 33) : new Color(216, 153, 56);
             g.setPaint(new GradientPaint(0, 1, top, 0, getHeight() - 2, bottom));
             g.fillRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 24, 24);
-            g.setColor(hasFocus() ? Color.WHITE : GOLD);
-            g.setStroke(new BasicStroke(hasFocus() ? 2 : 1));
+            g.setColor(GOLD);
+            g.setStroke(new BasicStroke(1));
             g.drawRoundRect(2, 2, getWidth() - 5, getHeight() - 5, 23, 23);
+            RoyalDialogSupport.focusRing(g, this, new Color(54, 26, 31));
             g.dispose();
             super.paintComponent(graphics);
         }

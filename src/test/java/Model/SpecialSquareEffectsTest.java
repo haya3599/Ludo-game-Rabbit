@@ -121,7 +121,7 @@ class SpecialSquareEffectsTest {
     }
 
     @Test
-    void aQuestionSquareAllowsCaptureBeforeThePromptAndDismissalAppliesThePenalty() {
+    void aQuestionSquareAllowsCaptureButRequiresAnAnswerBeforeApplyingThePenalty() {
         Game game = game(0, 1);
         Piece attacker = currentPiece(game);
         Piece opponent = game.getPlayers().get(1).getPieces().get(0);
@@ -136,7 +136,12 @@ class SpecialSquareEffectsTest {
         land(game, square);
 
         assertEquals(PieceLocation.CASTLE, opponent.getLocation());
-        assertEquals(ActionResult.OK, game.answerQuestion(-1));
+        var pending = game.getPendingQuestion();
+        assertEquals(ActionResult.INVALID_ANSWER, game.answerQuestion(-1));
+        assertSame(pending, game.getPendingQuestion());
+        assertTrue(game.getActionEvents().isEmpty());
+        assertEquals(landing, attacker.getProgress());
+        assertEquals(ActionResult.OK, game.answerQuestion((pending.getCorrectChoice() + 1) % 4));
         assertEquals(landing - 1, attacker.getProgress());
     }
 
@@ -180,8 +185,9 @@ class SpecialSquareEffectsTest {
         assertFalse(game.isMovePending());
     }
 
-    @Test
-    void anOpponentAnswersTheQuestionItsPieceRetreatedOnto() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void anOpponentAnswersTheQuestionItsPieceRetreatedOnto(boolean correct) {
         Game game = game(1, Dice.scripted(1, 5), Dice.scripted(2), Dice.scripted(1), draws(1, 0));
         Player opponent = game.getPlayers().get(1);
         Piece target = opponent.getPieces().get(0);
@@ -192,9 +198,15 @@ class SpecialSquareEffectsTest {
         assertEquals(43, target.getProgress());
         assertSame(opponent, game.getQuestionPlayer());
         assertEquals(1, game.getTurnNumber());
+        assertSame(opponent, game.getActionEvents().stream().filter(GameplayEvent.Cue.class::isInstance)
+                .map(GameplayEvent.Cue.class::cast).filter(cue -> cue.type() == GameplayEvent.Type.QUESTION)
+                .findFirst().orElseThrow().affectedPlayer());
 
-        answer(game, true);
-        assertEquals(44, target.getProgress());
+        answer(game, correct);
+        assertEquals(correct ? 44 : 42, target.getProgress());
+        GameplayEvent.Cue feedback = (GameplayEvent.Cue) game.getActionEvents().get(0);
+        assertEquals(correct ? GameplayEvent.Type.CORRECT : GameplayEvent.Type.INCORRECT, feedback.type());
+        assertSame(opponent, feedback.affectedPlayer());
         assertSame(opponent, game.getCurrentPlayer());
         assertEquals(2, game.getTurnNumber());
     }

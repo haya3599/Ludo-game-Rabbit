@@ -130,6 +130,9 @@ class GameplayPresentationTest {
             assertTrue(game.roll().isMovePending());
             assertEquals(ActionResult.OK, game.move(mover));
             assertTrue(cues(game).contains(QUESTION));
+            assertSame(mover.getOwner(), game.getActionEvents().stream()
+                    .filter(GameplayEvent.Cue.class::isInstance).map(GameplayEvent.Cue.class::cast)
+                    .filter(event -> event.type() == QUESTION).findFirst().orElseThrow().affectedPlayer());
             Question question = game.getPendingQuestion();
             assertEquals(questionDifficulty, question.getDifficulty());
             int choice = IntStream.range(0, 4).filter(index -> question.isCorrect(index) == correct).findFirst().orElseThrow();
@@ -141,6 +144,7 @@ class GameplayPresentationTest {
             assertEquals(correct ? CORRECT : INCORRECT, cues(game).get(0));
             assertEquals(new RoyalOutcome(correct ? RoyalOutcome.Kind.CORRECT : RoyalOutcome.Kind.INCORRECT,
                     direction * question.steps()), ((GameplayEvent.Cue) game.getActionEvents().get(0)).royalOutcome());
+            assertSame(mover.getOwner(), royalCues(game).get(0).affectedPlayer());
             assertEquals(ActionResult.INVALID_ANSWER, game.answerQuestion(choice));
             assertTrue(game.getActionEvents().isEmpty());
         }
@@ -156,6 +160,7 @@ class GameplayPresentationTest {
         assertTrue(game.roll().isMovePending());
         assertEquals(ActionResult.OK, game.move(mover));
         assertEquals(List.of(new RoyalOutcome(kind, steps)), royalOutcomes(game));
+        assertSame(mover.getOwner(), royalCues(game).get(0).affectedPlayer());
     }
 
     @ParameterizedTest
@@ -191,15 +196,20 @@ class GameplayPresentationTest {
         assertTrue(game.roll().isMovePending());
         assertEquals(ActionResult.OK, game.move(mover));
         assertEquals(List.of(new RoyalOutcome(RoyalOutcome.Kind.CHOOSE_OPPONENT, 0)), royalOutcomes(game));
+        assertSame(mover.getOwner(), royalCues(game).get(0).affectedPlayer());
         assertEquals(ActionResult.OK, game.move(opponent));
         assertEquals(List.of(new RoyalOutcome(RoyalOutcome.Kind.OPPONENT_RETREAT, -1)), royalOutcomes(game));
+        assertSame(opponent.getOwner(), royalCues(game).get(0).affectedPlayer());
         assertEquals(0, opponent.getProgress());
     }
 
     private static List<RoyalOutcome> royalOutcomes(Game game) {
+        return royalCues(game).stream().map(GameplayEvent.Cue::royalOutcome).toList();
+    }
+
+    private static List<GameplayEvent.Cue> royalCues(Game game) {
         return game.getActionEvents().stream().filter(GameplayEvent.Cue.class::isInstance)
-                .map(GameplayEvent.Cue.class::cast).map(GameplayEvent.Cue::royalOutcome)
-                .filter(java.util.Objects::nonNull).toList();
+                .map(GameplayEvent.Cue.class::cast).filter(event -> event.royalOutcome() != null).toList();
     }
 
     @Test

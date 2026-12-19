@@ -42,10 +42,14 @@ ludo-game/
 
 ## Iteration 3
 
-- Medium and Hard include question squares backed by 40 course questions. Correct and incorrect answers move the piece by one, two, or three steps, based on question difficulty.
+- Medium and Hard include question squares backed by 40 bundled course questions. Difficulty determines the attempted movement of one, two, or three steps. The Royal result reports the distance actually moved after the model applies board rules.
 - Surprise squares resolve one of six effects with the probabilities specified in the project brief. Effect movement follows route limits and Double Blocks. Each landing can trigger another question or surprise, forward or backward, for the owner of the piece that landed.
 - Question Management uses a local SQLite database. Administrators can search, filter, add, edit, delete, and export questions. Super Admins also manage administrator accounts.
 - Game History saves completed matches and displays their results.
+
+The Royal Question and Surprise dialogs identify the affected player, including when another player's piece triggers a chained event. A pending surprise bonus identifies the player who must roll the Regular and UltraBoost dice. Narration uses bundled offline WAVs, follows the sound settings, and keeps subtitles available while muted. Use Tab or Shift+Tab to move through controls, Space or Enter to choose an answer, and **Confirm Answer** to submit it. An active challenge requires a confirmed choice. Closing the application does not submit an answer.
+
+See the [Iteration 3 Royal refinement report](docs/ITERATION3_ROYAL_REFINEMENT.md) for the contribution summary, test results, and Windows acceptance checklist.
 
 ## Build
 

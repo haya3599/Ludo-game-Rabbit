@@ -2,6 +2,7 @@ package Controller;
 
 import Model.ActionResult;
 import Model.Game;
+import Model.Game.PendingExtraRoll;
 import Model.GameplayEvent;
 import Model.GameHistoryCsvStore;
 import Model.Piece;
@@ -36,7 +37,7 @@ public final class GameplayController {
     private final Game game;
     private final GameScreen screen;
     private final GameScreenObserver observer;
-    private final ToIntBiFunction<Question, String> chooseAnswer;
+    private final ToIntBiFunction<Question, Player> chooseAnswer;
     private final GameHistoryCsvStore history;
     private boolean historySubmitted;
     private boolean busy;
@@ -51,12 +52,12 @@ public final class GameplayController {
     }
 
     GameplayController(Game game, GameScreen screen,
-            ToIntBiFunction<Question, String> chooseAnswer) {
+            ToIntBiFunction<Question, Player> chooseAnswer) {
         this(game, screen, chooseAnswer, null);
     }
 
     private GameplayController(Game game, GameScreen screen,
-            ToIntBiFunction<Question, String> chooseAnswer, GameHistoryCsvStore history) {
+            ToIntBiFunction<Question, Player> chooseAnswer, GameHistoryCsvStore history) {
         this.game = game;
         this.screen = screen;
         this.chooseAnswer = chooseAnswer;
@@ -74,7 +75,8 @@ public final class GameplayController {
         });
 
         observer.update(game);
-        show("Roll the dice.");
+        observer.refresh();
+        screen.setMessage("Roll the dice.");
     }
 
     void startPresentation() {
@@ -121,7 +123,7 @@ public final class GameplayController {
     }
 
     void selectPiece(Piece piece) {
-        if (busy || stopped || game.isOver())
+        if (busy || stopped || game.isOver() || game.getPendingExtraRoll() == PendingExtraRoll.SURPRISE)
             return;
         int previousTurn = game.getTurnNumber();
         screen.beginMovement();
@@ -197,8 +199,8 @@ public final class GameplayController {
         Player respondent = game.getQuestionPlayer();
         String message = game.getMoveMessage();
         screen.setMessage(message.isEmpty() ? respondent.getName() + ", choose an answer." : message);
-        int answer = chooseAnswer.applyAsInt(question, respondent.getName());
-        if (stopped)
+        int answer = chooseAnswer.applyAsInt(question, respondent);
+        if (stopped || answer < 0)
             return;
         screen.beginMovement();
         game.answerQuestion(answer);
@@ -283,29 +285,47 @@ public final class GameplayController {
                     () -> screen.showResults(game.getRankings()));
             return;
         }
+        boolean bonusReady = game.getPendingExtraRoll() == PendingExtraRoll.SURPRISE;
+        if (bonusReady) {
+            message = bonusRollInstruction();
+        }
         if (game.getTurnNumber() != previousTurn) {
+            if (bonusReady) observer.refresh(false);
             String next = game.getCurrentPlayer().getName();
             screen.setMessage(message.isEmpty() ? "Turn passes to " + next + "." : message);
             screen.waitForPresentation(1_000, () -> {
                 if (stopped)
                     return;
+                if (!bonusReady) observer.refresh(false);
                 screen.sound(Sound.TURN);
                 screen.announceTurn(game.getCurrentPlayer());
                 completeTurnPresentation("Roll the dice.");
             });
         } else {
+            observer.refresh(false);
             completeTurnPresentation(message);
         }
     }
 
     private void completeTurnPresentation(String message) {
-        if (game.isExtraRollReady()) {
+        PendingExtraRoll pendingRoll = game.getPendingExtraRoll();
+        if (pendingRoll == PendingExtraRoll.SURPRISE) {
+            screen.sound(Sound.EXTRA_TURN);
+            screen.notifyPlayer("Bonus roll!", GOLD);
+            message = bonusRollInstruction();
+        } else if (pendingRoll == PendingExtraRoll.SIX) {
             screen.sound(Sound.EXTRA_TURN);
             screen.notifyPlayer("Extra turn!", GOLD);
             if (message.isEmpty())
                 message = game.getCurrentPlayer().getName() + " can roll again.";
         }
-        show(message);
+        screen.setMessage(message);
+        busy = false;
+        screen.setRollEnabled(!game.isOver() && !game.isMovePending());
+    }
+
+    private String bonusRollInstruction() {
+        return game.getCurrentPlayer().getName() + ", roll the Regular and UltraBoost dice for your bonus roll.";
     }
 
     private void lockInput() {
@@ -315,9 +335,4 @@ public final class GameplayController {
         screen.setLegalPaths(Map.of());
     }
 
-    private void show(String message) {
-        observer.refresh();
-        screen.setMessage(message);
-        busy = false;
-    }
 }

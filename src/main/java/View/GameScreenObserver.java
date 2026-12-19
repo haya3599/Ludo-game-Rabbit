@@ -1,6 +1,7 @@
 package View;
 
 import Model.Game;
+import Model.Game.PendingExtraRoll;
 import Model.GameObserver;
 
 public final class GameScreenObserver implements GameObserver {
@@ -19,6 +20,10 @@ public final class GameScreenObserver implements GameObserver {
     }
 
     public void refresh() {
+        refresh(true);
+    }
+
+    public void refresh(boolean allowRoll) {
         if (pendingGame == null) {
             return;
         }
@@ -29,16 +34,16 @@ public final class GameScreenObserver implements GameObserver {
         screen.setTurnNumber(currentTurn);
         screen.setCurrentPlayer(game.getCurrentPlayer());
 
-        screen.setDiceRoll(
-                currentTurn != displayedTurnNumber
-                        ? null
-                        : game.getLastDiceRoll(),
-                game.getLastMultiplierDieName()
-        );
+        boolean bonusReady = game.getPendingExtraRoll() == PendingExtraRoll.SURPRISE;
+        boolean newTurn = currentTurn != displayedTurnNumber;
+        String multiplier = newTurn ? game.getBoardGeometry().getDifficulty().getMultiplierDieName()
+                : game.getLastMultiplierDieName();
+        screen.setDiceRoll(bonusReady || newTurn ? null : game.getLastDiceRoll(),
+                bonusReady ? "UltraBoost" : multiplier);
 
         displayedTurnNumber = currentTurn;
 
-        screen.setRollEnabled(!game.isOver() && !game.isMovePending());
+        screen.setRollEnabled(allowRoll && !game.isOver() && !game.isMovePending());
         screen.setHighlights(game.getLegalPieces());
         screen.setLegalPaths(game.getLegalPaths());
         screen.refreshBoard();

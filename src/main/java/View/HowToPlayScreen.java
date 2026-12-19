@@ -82,7 +82,7 @@ public final class HowToPlayScreen extends JPanel {
               square in each home lane is final home.</p>
               <p>Question squares (?) draw a random question when a piece lands on them.
               Green is easy, yellow is medium, and red is hard. A correct answer moves the piece forward and
-              a wrong or skipped answer moves it back by 1, 2, or 3 steps for the respective level.
+              a wrong answer moves it back by 1, 2, or 3 steps for the respective level.
               Question squares offer no protection.</p>
               <p>Surprise squares trigger a random effect on landing. A piece might go straight
               to final home, return to its castle, or move back three steps. The effect can also skip the player's

@@ -103,6 +103,7 @@ public final class GameScreen extends JPanel {
     private long elapsedSeconds;
     private final JLabel historySaveFailure = caption("This game could not be saved to history.");
     private final JLabel historySaving = caption("Saving game…");
+    private final RoyalDialogSupport.KeyboardHandoff royalKeyboard = new RoyalDialogSupport.KeyboardHandoff();
     private boolean savingHistory;
     private boolean rematchRequested;
     private JButton rematchButton;
@@ -367,7 +368,7 @@ public final class GameScreen extends JPanel {
         private void setValue(int value, String displayName) {
             face.setPose(0, 0);
             face.setValue(value);
-            String text = value == 0 ? name : displayName + ": " + value;
+            String text = value == 0 ? displayName : displayName + ": " + value;
             label.setText(text);
             face.getAccessibleContext().setAccessibleName(text);
         }
@@ -861,26 +862,15 @@ public final class GameScreen extends JPanel {
         }
     }
 
-    public int askQuestion(Question question, String playerName) {
-
-    Color playerColor = null;
-
-    if (displayedPlayer != null
-            && displayedPlayer.getName().equals(playerName)) {
-
-        PlayerColor color = displayedPlayer.getColor();
-
-        playerColor = new Color(
-                color.getRed(),
-                color.getGreen(),
-                color.getBlue()
-        );
+    public int askQuestion(Question question, Player respondent) {
+        PlayerColor color = respondent.getColor();
+        return RoyalQuestionDialog.show(this, question, respondent.getName(),
+                new Color(color.getRed(), color.getGreen(), color.getBlue()));
     }
 
-    return RoyalQuestionDialog.show(
-            this, question, playerName, playerColor
-    );
-}
+    RoyalDialogSupport.KeyboardHandoff royalKeyboardHandoff() {
+        return royalKeyboard;
+    }
 
     public void setMessage(String text) {
         message.setText(text == null ? " " : text);
@@ -992,6 +982,9 @@ public final class GameScreen extends JPanel {
 
     public void playRoll(DiceRoll roll, String multiplierName, Runnable completion) {
         movementResult.setText(" ");
+        if (multiplierDice != null && multiplierName != null) {
+            multiplierDice.setValue(0, multiplierName);
+        }
         boolean boost = "Boost".equals(multiplierName);
         boolean animated = motionEnabled();
         tweening = animated;
@@ -1133,6 +1126,7 @@ public final class GameScreen extends JPanel {
     private void deactivatePresentation() {
         if (presentationDeactivated) return;
         presentationDeactivated = true;
+        royalKeyboard.close();
         timeline.cancel();
         openingProgress = 1.0;
         cosmetics.stop();
@@ -1157,6 +1151,7 @@ public final class GameScreen extends JPanel {
     private void showResults(List<Player> rankings, String elapsedTime, CelebrationMode mode) {
         if (finished || presentationDeactivated) return;
         finished = true;
+        royalKeyboard.close();
         freezeTime();
         setRollEnabled(false);
         setHighlights(List.of());
