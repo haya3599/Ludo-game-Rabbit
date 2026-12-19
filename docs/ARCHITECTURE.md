@@ -52,7 +52,7 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | --- | --- |
 | `AppController` | Starts on the home screen, switches screens, and accepts a validated configuration |
 | `ScreenRegistry` | Registers the screens that belong to the integrated build |
-| `HomeScreens` | Connects Home to setup, the guide, and admin sign-in. History retains its existing placeholder |
+| `HomeScreens` | Connects Home to setup, the guide, admin sign-in, and Game History, which loads completed matches from the local CSV |
 | `AdminScreens` | Routes admin sign-in and protected pages and checks permissions before calling management services |
 | `SetupScreens` | Runs `GameConfigValidator` and refuses to start while the form is invalid |
 | `BoardScreens` | Creates a `Game` for the selected difficulty and shows the board |
@@ -105,3 +105,12 @@ Players act in setup order. The turn number starts at 1 and increases when the t
 After movement, `Game` returns a single opposing piece on an unprotected destination track square to its castle. Stars, starts, and surprise squares protect pieces from capture.
 
 The game ends as soon as all but one player have finished (1, 2, or 3 finishers for games of 2, 3, or 4). `Game` rejects further rolls and moves. `GameplayController` switches `GameScreen` to results with the finish order followed by the remaining player, stops the clock and disables play. The results button returns directly to Home.
+
+## Royal question and surprise presentation
+
+- `Game` resolves questions, surprise draws, effect movement, and chained landings. `GameplayEvent.Cue` carries the affected player and, where applicable, a `RoyalOutcome` with the resolved kind and signed distance. `PendingExtraRoll` distinguishes a surprise bonus from an ordinary six reroll. The model owns any temporary change of roller and restoration of the original turn.
+- `GameplayController` presents the model's event sequence and keeps input locked through movement, modal dialogs, and turn transitions. The Observer pattern connects `Game` to `GameScreenObserver`, which refreshes the Swing presentation from model state. The active-player card, castle highlight, dice labels, and pending instruction reflect the same player during a bonus handoff.
+- `RoyalQuestionDialog` returns a confirmed choice index during play. Owner disposal ends the modal without a choice, and the controller does not send that result to the model. `Game` rejects invalid answer indexes. `RoyalEventDialog` presents answer results and surprises, and `RoyalScript` selects the subtitle and bundled recording from the resolved outcome. `RoyalDialogSupport` provides keyboard traversal, scrolling when necessary, focus indicators, and release-based activation. The `GameScreen` keyboard guard carries held keys across consecutive royal dialogs and drops the state on results or board deactivation.
+- `AudioManager` mixes audio on its worker thread. Puck, START, and GOODBYE share one speech slot, with royal narration taking priority. Music and effects duck beneath royal speech and recover gradually. Closing a dialog cancels its narration handle. Accepted PCM drains in order, and rejected PCM leaves playback cursors unchanged. Explicit mute and match lifecycle changes can discard queued audio. The device can still play samples already accepted before ordinary cancellation.
+
+See the [Iteration 3 Royal refinement report](ITERATION3_ROYAL_REFINEMENT.md) for verification and the documented AWT fallback.

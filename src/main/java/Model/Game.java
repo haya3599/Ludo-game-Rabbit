@@ -330,10 +330,10 @@ public final class Game implements GameSubject {
         moveMessage = moveMessage.isEmpty() ? message : moveMessage + " " + message;
     }
 
-    /** Submit a choice index, or -1 when the question is dismissed. */
+    /** Submit a confirmed zero-based choice index. */
     public ActionResult answerQuestion(int choice) {
         actionEvents.clear();
-        if (pendingQuestion == null || choice < -1 || choice >= pendingQuestion.getChoices().size()) {
+        if (pendingQuestion == null || choice < 0 || choice >= pendingQuestion.getChoices().size()) {
             return ActionResult.INVALID_ANSWER;
         }
         boolean correct = pendingQuestion.isCorrect(choice);
@@ -344,7 +344,7 @@ public final class Game implements GameSubject {
         int cueIndex = actionEvents.size();
         GridPoint origin = BoardGeometry.cellFor(piece);
         EffectMovement movement = moveByEffect(piece, correct ? steps : -steps,
-                correct ? "Correct answer." : "Incorrect or skipped answer.");
+                correct ? "Correct answer." : "Incorrect answer.");
         actionEvents.add(cueIndex, new GameplayEvent.Cue(correct ? CORRECT : INCORRECT, origin,
                 correct ? "Correct answer!" : "Incorrect answer!",
                 new RoyalOutcome(correct ? RoyalOutcome.Kind.CORRECT : RoyalOutcome.Kind.INCORRECT,

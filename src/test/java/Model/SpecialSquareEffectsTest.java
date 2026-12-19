@@ -121,7 +121,7 @@ class SpecialSquareEffectsTest {
     }
 
     @Test
-    void aQuestionSquareAllowsCaptureBeforeThePromptAndDismissalAppliesThePenalty() {
+    void aQuestionSquareAllowsCaptureButRequiresAnAnswerBeforeApplyingThePenalty() {
         Game game = game(0, 1);
         Piece attacker = currentPiece(game);
         Piece opponent = game.getPlayers().get(1).getPieces().get(0);
@@ -136,7 +136,12 @@ class SpecialSquareEffectsTest {
         land(game, square);
 
         assertEquals(PieceLocation.CASTLE, opponent.getLocation());
-        assertEquals(ActionResult.OK, game.answerQuestion(-1));
+        var pending = game.getPendingQuestion();
+        assertEquals(ActionResult.INVALID_ANSWER, game.answerQuestion(-1));
+        assertSame(pending, game.getPendingQuestion());
+        assertTrue(game.getActionEvents().isEmpty());
+        assertEquals(landing, attacker.getProgress());
+        assertEquals(ActionResult.OK, game.answerQuestion((pending.getCorrectChoice() + 1) % 4));
         assertEquals(landing - 1, attacker.getProgress());
     }
 

@@ -1,11 +1,18 @@
 package View;
 
+import Model.BoardGeometry;
+import Model.GameplayEvent;
+import Model.GridPoint;
+import Model.RoyalOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.sound.sampled.SourceDataLine;
+import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import java.awt.GraphicsEnvironment;
 import java.lang.reflect.Proxy;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -19,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 
 import static View.AudioManager.Sound.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class AudioNarrationMixerTest {
     private static final int FRAMES = 256;
@@ -102,6 +110,52 @@ class AudioNarrationMixerTest {
             short[] next = mixer.output.block();
             assertTrue(next[0] > 0 && next[0] < 2_000);
             assertTrue(next[FRAMES - 1] > next[0]);
+        }
+    }
+
+    @Test
+    void continuingAnAudibleRoyalResultCancelsSpeechAndRestoresTheBoardAndMusic() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        try (var mixer = new Mixer(true)) {
+            mixer.audio.startMatch();
+            mixer.output.expectBlock(2_000);
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame window = new JFrame();
+                GameScreen screen = new GameScreen(List.of(), BoardGeometry.easy(), mixer.settings, mixer.audio);
+                window.setContentPane(screen);
+                window.setSize(900, 640);
+                try {
+                    window.setVisible(true);
+                    var originalShade = window.getGlassPane();
+                    var cue = new GameplayEvent.Cue(GameplayEvent.Type.CORRECT, new GridPoint(0, 0),
+                            "Correct answer!", new RoyalOutcome(RoyalOutcome.Kind.CORRECT, 2));
+                    RoyalPresentationTest.inspectDialog(window, "Royal Event", () -> screen.showRoyalEvent(cue),
+                            dialog -> {
+                                mixer.output.advance();
+                                try {
+                                    assertTrue(mixer.output.block()[0] > 5_000, "The modal must be speaking.");
+                                } catch (InterruptedException exception) {
+                                    Thread.currentThread().interrupt();
+                                    throw new AssertionError(exception);
+                                }
+                                JButton next = RoyalPresentationTest.button(dialog, JButton.class, "Continue");
+                                next.doClick(0);
+                                assertFalse(dialog.isShowing());
+                            });
+                    assertSame(originalShade, window.getGlassPane());
+                    mixer.output.advance();
+                    try {
+                        short[] recovery = mixer.output.block();
+                        assertTrue(recovery[0] > 0 && recovery[0] < 2_000);
+                        assertTrue(recovery[FRAMES - 1] > recovery[0]);
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(exception);
+                    }
+                } finally {
+                    window.dispose();
+                }
+            });
         }
     }
 
@@ -278,7 +332,7 @@ class AudioNarrationMixerTest {
                     output.awaitSetup();
                     yield tone(9_000, 10);
                 }
-                case PUCK -> tone(5_000, 5);
+                case PUCK, "/audio/royal/correct-2.wav" -> tone(5_000, 5);
                 case REPLACEMENT -> tone(6_000, 5);
                 case NEWEST -> tone(7_000, 5);
                 default -> throw new AssertionError(resource);

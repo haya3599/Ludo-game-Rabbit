@@ -20,7 +20,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
-import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
@@ -264,7 +263,6 @@ class RoyalPresentationTest {
                     JToggleButton third = button(dialog, JToggleButton.class, "C. Third");
                     JToggleButton fourth = button(dialog, JToggleButton.class, "D. Fourth");
                     JButton confirm = button(dialog, JButton.class, "Confirm Answer");
-                    JButton skip = button(dialog, JButton.class, "Skip Question");
                     assertTrue(first.getHeight() > second.getHeight());
                     assertTrue(first.getAccessibleContext().getAccessibleDescription().contains("Confirm Answer"));
                     assertFalse(confirm.isEnabled());
@@ -275,7 +273,7 @@ class RoyalPresentationTest {
                     assertTrue(second.isSelected());
                     assertFalse(first.isSelected());
                     assertTrue(dialog.isShowing());
-                    List<Component> order = List.of(prompt, first, second, third, fourth, confirm, skip);
+                    List<Component> order = List.of(prompt, first, second, third, fourth, confirm);
                     for (int i = 1; i < order.size(); i++) {
                         assertSame(order.get(i), dialog.getFocusTraversalPolicy().getComponentAfter(dialog, order.get(i - 1)));
                         assertSame(order.get(i - 1), dialog.getFocusTraversalPolicy().getComponentBefore(dialog, order.get(i)));
@@ -295,7 +293,7 @@ class RoyalPresentationTest {
     }
 
     @Test
-    void escapeKeepsTheSelectedAnswerAndWindowCloseRequiresExplicitSkip() throws Exception {
+    void normalQuestionFitsAndRequiresAConfirmedAnswer() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             JFrame window = new JFrame();
@@ -305,31 +303,46 @@ class RoyalPresentationTest {
                 Question question = new Question(Difficulty.HARD, "Choose A", List.of("A", "B", "C", "D"), 0);
                 AtomicInteger answer = new AtomicInteger(-2);
                 inspectDialog(window, "Royal Challenge", () -> answer.set(RoyalQuestionDialog.show(
-                        window.getContentPane(), question, "Sapphire")), dialog -> {
+                        window.getContentPane(), question, "Sapphire", Color.BLUE, new Rectangle(0, 0, 1280, 720))), dialog -> {
+                    assertNull(find(dialog, JScrollPane.class));
+                    JTextArea prompt = find(dialog, JTextArea.class);
+                    assertTrue(prompt.getHeight() <= prompt.getFontMetrics(prompt.getFont()).getHeight() + 6);
                     JToggleButton selected = button(dialog, JToggleButton.class, "A. A");
+                    assertEquals(58, selected.getHeight());
                     activate(selected, "ENTER");
-                    inspectDialog(dialog, "Skip Royal Challenge?", () -> {
-                        assertTrue(invokeKey(dialog.getRootPane(), JComponent.WHEN_IN_FOCUSED_WINDOW, "ESCAPE"));
-                    }, confirmation -> {
-                        JOptionPane message = find(confirmation, JOptionPane.class);
-                        assertNotNull(message);
-                        assertTrue(String.join(" ", (String[]) message.getMessage()).contains("move back 3 steps"));
-                        JButton keep = button(confirmation, JButton.class, "Keep Answering");
-                        assertSame(keep, message.getInitialValue());
-                        transferWhileHeld(keep, button(confirmation, JButton.class, "Skip Question"),
-                                KeyEvent.VK_ENTER, false);
-                        assertSame(JOptionPane.UNINITIALIZED_VALUE, message.getValue());
-                        activate(keep, "ENTER");
-                        assertFalse(confirmation.isShowing(), "Keep Answering must close the confirmation itself.");
-                    });
+                    keyEvent(selected, KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, 0);
+                    keyEvent(selected, KeyEvent.KEY_RELEASED, KeyEvent.VK_ESCAPE, 0);
+                    dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
                     assertTrue(dialog.isShowing());
                     assertTrue(selected.isSelected());
-                    assertEquals(-2, answer.get(), "The question must still be waiting for an answer.");
+                    assertEquals(-2, answer.get());
+                    assertNull(namedButton(dialog, JButton.class, "Skip Question"));
                     awaitFocus(selected);
-                    inspectDialog(dialog, "Skip Royal Challenge?",
-                            () -> dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING)),
-                            confirmation -> button(confirmation, JButton.class, "Skip Question").doClick(0));
+                    activate(button(dialog, JButton.class, "Confirm Answer"), "ENTER");
                     assertFalse(dialog.isShowing());
+                });
+                assertEquals(0, answer.get());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void disposingTheOwnerClosesTheQuestionWithoutSubmitting() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame window = new JFrame();
+            try {
+                window.setSize(600, 450);
+                window.setVisible(true);
+                Question question = new Question(Difficulty.MEDIUM, "Choose A", List.of("A", "B", "C", "D"), 0);
+                AtomicInteger answer = new AtomicInteger(-2);
+                inspectDialog(window, "Royal Challenge", () -> answer.set(RoyalQuestionDialog.show(
+                        window.getContentPane(), question, "Sapphire")), dialog -> {
+                    click(button(dialog, JToggleButton.class, "A. A"));
+                    window.dispose();
+                    assertFalse(dialog.isDisplayable());
                 });
                 assertEquals(-1, answer.get());
             } finally {
@@ -356,15 +369,12 @@ class RoyalPresentationTest {
                     JToggleButton third = button(dialog, JToggleButton.class, "C. C");
                     JToggleButton fourth = button(dialog, JToggleButton.class, "D. D");
                     JButton confirm = button(dialog, JButton.class, "Confirm Answer");
-                    JButton skip = button(dialog, JButton.class, "Skip Question");
                     AtomicInteger selections = new AtomicInteger();
                     AtomicInteger submissions = new AtomicInteger();
-                    AtomicInteger dismissals = new AtomicInteger();
                     for (AbstractButton option : List.of(first, second, third, fourth)) {
                         option.addActionListener(event -> selections.incrementAndGet());
                     }
                     confirm.addActionListener(event -> submissions.incrementAndGet());
-                    skip.addActionListener(event -> dismissals.incrementAndGet());
 
                     click(first);
                     assertTrue(first.isSelected());
@@ -375,10 +385,9 @@ class RoyalPresentationTest {
                     assertTrue(first.isSelected());
                     assertEquals(1, selections.get());
 
-                    transferWhileHeld(confirm, backward ? fourth : skip, code, backward);
+                    transferWhileHeld(confirm, backward ? fourth : find(dialog, JTextArea.class), code, backward);
                     assertTrue(dialog.isShowing());
                     assertEquals(0, submissions.get());
-                    assertEquals(0, dismissals.get());
                     assertEquals(1, selections.get());
 
                     focus(confirm);
@@ -504,7 +513,7 @@ class RoyalPresentationTest {
 
     @ParameterizedTest
     @CsvSource({"ENTER,false", "SPACE,false", "ENTER,true", "SPACE,true"})
-    void heldKeyCannotContinueAcrossQuestionAndResultHandoffs(String key, boolean skipQuestion) throws Exception {
+    void heldKeyCannotContinueAcrossQuestionAndResultHandoffs(String key, boolean incorrectAnswer) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             JFrame window = new JFrame();
@@ -519,20 +528,14 @@ class RoyalPresentationTest {
                 AtomicInteger result = new AtomicInteger(-2);
                 inspectDialog(window, "Royal Challenge", () -> result.set(screen.askQuestion(question, respondent)),
                         dialog -> {
-                            if (skipQuestion) {
-                                inspectDialog(dialog, "Skip Royal Challenge?",
-                                        () -> dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING)),
-                                        warning -> holdAndClick(button(warning, JButton.class, "Skip Question"), code));
-                            } else {
-                                click(button(dialog, JToggleButton.class, "A. A"));
-                                holdAndClick(button(dialog, JButton.class, "Confirm Answer"), code);
-                            }
+                            click(button(dialog, JToggleButton.class, incorrectAnswer ? "B. B" : "A. A"));
+                            holdAndClick(button(dialog, JButton.class, "Confirm Answer"), code);
                             assertFalse(dialog.isShowing());
                         });
-                assertEquals(skipQuestion ? -1 : 0, result.get());
+                assertEquals(incorrectAnswer ? 1 : 0, result.get());
 
-                GameplayEvent.Cue answer = royalCue(skipQuestion ? GameplayEvent.Type.INCORRECT : GameplayEvent.Type.CORRECT,
-                        skipQuestion ? INCORRECT : CORRECT);
+                GameplayEvent.Cue answer = royalCue(incorrectAnswer ? GameplayEvent.Type.INCORRECT : GameplayEvent.Type.CORRECT,
+                        incorrectAnswer ? INCORRECT : CORRECT);
                 inspectDialog(window, "Royal Event", () -> screen.showRoyalEvent(answer), dialog ->
                         continueExactlyOnce(dialog, verifyHeldKeyDoesNotContinue(dialog, code), key));
 
@@ -712,7 +715,7 @@ class RoyalPresentationTest {
                 component, 0);
     }
 
-    private static <T extends AbstractButton> T button(Component root, Class<T> type, String name) {
+    static <T extends AbstractButton> T button(Component root, Class<T> type, String name) {
         T found = namedButton(root, type, name);
         assertNotNull(found, name);
         return found;
@@ -731,7 +734,7 @@ class RoyalPresentationTest {
         return null;
     }
 
-    private static void inspectDialog(Window owner, String title, Runnable open, Consumer<JDialog> verify) {
+    static void inspectDialog(Window owner, String title, Runnable open, Consumer<JDialog> verify) {
         AtomicReference<Throwable> failure = new AtomicReference<>();
         AtomicBoolean verified = new AtomicBoolean();
         AWTEventListener inspect = event -> {

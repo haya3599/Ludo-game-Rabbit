@@ -200,7 +200,7 @@ public final class GameplayController {
         String message = game.getMoveMessage();
         screen.setMessage(message.isEmpty() ? respondent.getName() + ", choose an answer." : message);
         int answer = chooseAnswer.applyAsInt(question, respondent);
-        if (stopped)
+        if (stopped || answer < 0)
             return;
         screen.beginMovement();
         game.answerQuestion(answer);

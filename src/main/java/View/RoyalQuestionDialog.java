@@ -6,8 +6,6 @@ import Model.Question;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
@@ -147,7 +145,8 @@ g.drawRoundRect(
 
         sidebar.setOpaque(false);
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
-        sidebar.setBorder(new EmptyBorder(24, 8, 22, 8));
+        int sidebarPadding = width < 650 ? 8 : 18;
+        sidebar.setBorder(new EmptyBorder(24, sidebarPadding, 22, sidebarPadding));
 
         sidebar.add(Box.createVerticalGlue());
 
@@ -207,7 +206,7 @@ g.drawRoundRect(
             });
             identity.setIconTextGap(8);
         }
-        int nameWidth = sidebarWidth - 16 - (playerColor == null ? 0 : 23);
+        int nameWidth = sidebarWidth - 2 * sidebarPadding - (playerColor == null ? 0 : 23);
         if (identity.getFontMetrics(identity.getFont()).stringWidth(playerName) <= nameWidth) {
             sidebar.add(identity);
         } else {
@@ -320,7 +319,7 @@ g.drawRoundRect(
 
         JTextArea prompt = RoyalDialogSupport.wrappedText(question.getPrompt(), new Font("SansSerif", Font.BOLD, 19), CREAM);
         prompt.getAccessibleContext().setAccessibleName("Question prompt");
-        RoyalDialogSupport.readableText(prompt, LIGHT_GOLD);
+        RoyalDialogSupport.readableText(prompt, null);
         RoyalDialogSupport.sizeText(prompt, answerWidth - 36);
 
         questionCard.add(prompt, BorderLayout.CENTER);
@@ -335,48 +334,9 @@ g.drawRoundRect(
         content.add(questionCard);
         content.add(Box.createVerticalStrut(18));
 
-        JButton submit = royalButton("Confirm Answer", true);
+        JButton submit = royalButton("Confirm Answer");
         RoyalDialogSupport.action(submit, "Submit the selected answer and reveal the result.");
         submit.setEnabled(false);
-
-        JButton skip = royalButton("Skip Question", false);
-        RoyalDialogSupport.action(skip, "Review the movement penalty before skipping this question.");
-        boolean[] confirmingSkip = {false};
-        Runnable requestSkip = () -> {
-            if (confirmingSkip[0] || !dialog.isShowing()) return;
-            confirmingSkip[0] = true;
-            try {
-                String movement = steps == 1 ? "one step" : steps + " steps";
-                JButton keepAnswering = new JButton("Keep Answering");
-                JButton confirmSkip = new JButton("Skip Question");
-                RoyalDialogSupport.action(keepAnswering, "Return to the question and keep your selection.");
-                RoyalDialogSupport.action(confirmSkip, "Skip the question and accept the movement penalty.");
-                JOptionPane warning = new JOptionPane(
-                        new String[]{"Skipping counts as an incorrect answer.",
-                                "Your piece will try to move back " + movement + ".",
-                                "The board rules determine how far it can move."},
-                        JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
-                        new Object[]{keepAnswering, confirmSkip}, keepAnswering);
-                keepAnswering.addActionListener(event -> warning.setValue(keepAnswering));
-                confirmSkip.addActionListener(event -> warning.setValue(confirmSkip));
-                JDialog confirmation = warning.createDialog(dialog, "Skip Royal Challenge?");
-                RoyalDialogSupport.focusOrder(confirmation, List.of(keepAnswering, confirmSkip));
-                Component previousFocus = dialog.getFocusOwner();
-                try {
-                    confirmation.setVisible(true);
-                } finally {
-                    confirmation.dispose();
-                }
-                if (warning.getValue() == confirmSkip) {
-                    dialog.dispose();
-                } else if (previousFocus != null) {
-                    previousFocus.requestFocusInWindow();
-                }
-            } finally {
-                confirmingSkip[0] = false;
-            }
-        };
-        skip.addActionListener(event -> requestSkip.run());
 
         ButtonGroup group = new ButtonGroup();
         List<JComponent> focusOrder = new ArrayList<>();
@@ -454,22 +414,11 @@ g.drawRoundRect(
                 dialog.dispose();
             }
         });
-        sizeButton(skip, answerWidth, 42);
         content.add(submit);
-        content.add(Box.createVerticalStrut(8));
-        content.add(skip);
         root.add(content, BorderLayout.CENTER);
 
-        dialog.getRootPane().registerKeyboardAction(event -> requestSkip.run(), KeyStroke.getKeyStroke("ESCAPE"),
-                JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialog.addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent event) {
-                requestSkip.run();
-            }
-        });
         RoyalDialogSupport.fit(dialog, root, bounds, width, Math.max(480, root.getPreferredSize().height), DARK);
         focusOrder.add(submit);
-        focusOrder.add(skip);
         RoyalDialogSupport.focusOrder(dialog, focusOrder);
         RoyalDialogSupport.show(parent, dialog);
         return result[0];
@@ -481,7 +430,7 @@ g.drawRoundRect(
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
     }
 
-    private static JButton royalButton(String text, boolean primary) {
+    private static JButton royalButton(String text) {
         JButton submit = new JButton(text) {
 
             @Override
@@ -498,11 +447,6 @@ g.drawRoundRect(
                             0, 0, new Color(84, 65, 97),
                             0, h, new Color(58, 43, 71)
                     ));
-
-                } else if (!primary) {
-                    g.setPaint(new GradientPaint(0, 0,
-                            getModel().isRollover() ? new Color(93, 52, 115) : new Color(70, 39, 92),
-                            0, h, DARK));
 
                 } else if (getModel().isPressed()) {
 
@@ -543,7 +487,7 @@ new Color[]{
 
                 g.setFont(getFont());
 
-                g.setColor(!isEnabled() ? MUTED : primary ? DARK : CREAM);
+                g.setColor(isEnabled() ? DARK : MUTED);
 
                 FontMetrics fm = g.getFontMetrics();
 
@@ -553,7 +497,7 @@ new Color[]{
                         (h - fm.getHeight()) / 2 + fm.getAscent()
                 );
 
-                RoyalDialogSupport.focusRing(g, this, primary ? DARK : CREAM);
+                RoyalDialogSupport.focusRing(g, this, DARK);
 
                 g.dispose();
             }

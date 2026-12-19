@@ -120,9 +120,10 @@ final class RoyalDialogSupport {
         text.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS,
                 keyboard.getDefaultFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS));
         Border resting = BorderFactory.createEmptyBorder(2, 2, 2, 2);
-        Border focused = BorderFactory.createLineBorder(focusColor, 2);
         text.setBorder(resting);
         trackFocus(text);
+        if (focusColor == null) return;
+        Border focused = BorderFactory.createLineBorder(focusColor, 2);
         text.addFocusListener(new FocusAdapter() {
             @Override public void focusGained(FocusEvent event) { text.setBorder(focused); }
             @Override public void focusLost(FocusEvent event) { text.setBorder(resting); }
@@ -141,7 +142,8 @@ final class RoyalDialogSupport {
     }
 
     static void sizeText(JTextArea text, int width) {
-        text.setSize(Math.max(1, width), 1);
+        // A one-pixel height leaves no editor rectangle once the focus border is included.
+        text.setSize(Math.max(1, width), Short.MAX_VALUE);
         Dimension size = text.getPreferredSize();
         text.setPreferredSize(new Dimension(text.getWidth(), size.height));
         text.setSize(text.getPreferredSize());
