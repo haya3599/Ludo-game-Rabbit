@@ -3,6 +3,10 @@ package View;
 import Model.BoardGeometry;
 import Model.GameplayEvent;
 import Model.GridPoint;
+import Model.Difficulty;
+import Model.Player;
+import Model.PlayerColor;
+import Model.Question;
 import Model.RoyalOutcome;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +14,7 @@ import javax.sound.sampled.SourceDataLine;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -17,12 +22,20 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
+import java.awt.Color;
+import java.awt.AWTEvent;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static Model.RoyalOutcome.Kind.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -169,6 +182,97 @@ class RoyalPresentationTest {
 
     private static RoyalScript script(RoyalOutcome.Kind kind, int steps) {
         return RoyalScript.forOutcome(new RoyalOutcome(kind, steps));
+    }
+
+    @Test
+    void royalDialogsIdentifyTheAffectedOpponentWhileTheOriginalPlayerIsDisplayed() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            Player original = new Player("Ruby", PlayerColor.RED);
+            Player opponent = new Player("Sapphire", PlayerColor.BLUE);
+            GameScreen screen = new GameScreen(List.of(original, opponent));
+            screen.setCurrentPlayer(original);
+            JFrame window = new JFrame();
+            window.setContentPane(screen);
+            window.setSize(900, 640);
+            try {
+                window.setVisible(true);
+                Question question = new Question(Difficulty.HARD, "Choose A", List.of("A", "B", "C", "D"), 0);
+                inspectDialog(window, "Royal Challenge", () -> screen.askQuestion(question, opponent), dialog -> {
+                    assertNotNull(findLabel(dialog, "RESPONDENT"));
+                    assertNotNull(findLabel(dialog, "HARD LEVEL"));
+                    JLabel name = findLabel(dialog, "Sapphire");
+                    assertNotNull(name);
+                    assertNotNull(name.getIcon());
+                    BufferedImage swatch = new BufferedImage(15, 15, BufferedImage.TYPE_INT_RGB);
+                    var graphics = swatch.createGraphics();
+                    try {
+                        name.getIcon().paintIcon(name, graphics, 0, 0);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    PlayerColor blue = PlayerColor.BLUE;
+                    assertEquals(new Color(blue.getRed(), blue.getGreen(), blue.getBlue()).getRGB(),
+                            swatch.getRGB(7, 7));
+                });
+                var cue = new GameplayEvent.Cue(GameplayEvent.Type.SURPRISE_POSITIVE, new GridPoint(0, 0),
+                        "Bonus roll", new RoyalOutcome(EXTRA_ROLL, 0), opponent);
+                inspectDialog(window, "Royal Event", () -> screen.showRoyalEvent(cue), dialog -> {
+                    JLabel recipient = findLabel(dialog, "Sapphire");
+                    assertNotNull(recipient);
+                    assertEquals("Affected player: Sapphire", recipient.getAccessibleContext().getAccessibleName());
+                });
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    private static void inspectDialog(JFrame owner, String title, Runnable open, Consumer<JDialog> verify) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicBoolean verified = new AtomicBoolean();
+        AWTEventListener inspect = event -> {
+            if (!(event instanceof WindowEvent opened) || opened.getID() != WindowEvent.WINDOW_OPENED
+                    || !(opened.getWindow() instanceof JDialog dialog) || dialog.getOwner() != owner) return;
+            try {
+                assertTrue(dialog.isShowing());
+                assertEquals(title, dialog.getTitle());
+                verify.accept(dialog);
+                verified.set(true);
+            } catch (Throwable exception) {
+                failure.set(exception);
+            } finally {
+                dialog.dispose();
+            }
+        };
+        Timer timeout = new Timer(5_000, event -> {
+            failure.compareAndSet(null, new AssertionError("Timed out waiting for the royal dialog."));
+            for (Window owned : owner.getOwnedWindows()) owned.dispose();
+        });
+        timeout.setRepeats(false);
+        Toolkit toolkit = Toolkit.getDefaultToolkit();
+        toolkit.addAWTEventListener(inspect, AWTEvent.WINDOW_EVENT_MASK);
+        timeout.start();
+        try {
+            open.run();
+        } finally {
+            timeout.stop();
+            toolkit.removeAWTEventListener(inspect);
+            for (Window owned : owner.getOwnedWindows()) owned.dispose();
+        }
+        assertNull(failure.get(), () -> String.valueOf(failure.get()));
+        assertTrue(verified.get(), "The royal dialog must open and complete verification.");
+    }
+
+    private static JLabel findLabel(Component component, String text) {
+        if (component instanceof JLabel label && text.equals(label.getText())) return label;
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JLabel label = findLabel(child, text);
+                if (label != null) return label;
+            }
+        }
+        return null;
     }
 
     private static EffectSettings.Values values(boolean mute, boolean effects, int volume, boolean reducedMotion) {

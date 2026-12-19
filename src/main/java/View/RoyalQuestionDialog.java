@@ -185,7 +185,7 @@ g.drawRoundRect(
         sidebar.add(Box.createVerticalStrut(20));
 
         sidebar.add(label(
-                "CURRENT PLAYER",
+                "RESPONDENT",
                 10, MUTED, Font.PLAIN, "SansSerif"
         ));
 

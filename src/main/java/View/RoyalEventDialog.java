@@ -72,6 +72,17 @@ public final class RoyalEventDialog {
                 : positive ? "Correct Answer!" : "Incorrect Answer";
         details.add(label(result, "Georgia", width < 650 ? 22 : 31, light), row);
 
+        if (cue.affectedPlayer() != null) {
+            String name = cue.affectedPlayer().getName();
+            JLabel recipient = label("", "SansSerif", 14, CREAM);
+            recipient.putClientProperty("html.disable", Boolean.TRUE);
+            recipient.setText(name);
+            recipient.getAccessibleContext().setAccessibleName("Affected player: " + name);
+            recipient.setMinimumSize(new Dimension(0, recipient.getPreferredSize().height));
+            recipient.setToolTipText(name);
+            details.add(recipient, row);
+        }
+
         boolean showRoll = cue.royalOutcome().kind() == Model.RoyalOutcome.Kind.OPPONENT_RETREAT;
         if (showRoll) {
             details.add(label(cue.message().split("\\.", 2)[0], "SansSerif", 13, CREAM), row);
