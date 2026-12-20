@@ -56,7 +56,7 @@ final class AdminScreens {
         show(AdminForms.login(setup, (name, email, password) -> setup
                         ? administrators.createInitialSuperAdmin(name, email, password)
                         : administrators.login(email, password),
-                this::signedIn, () -> app.show(ScreenId.HOME)));
+                token -> signedIn(token, false), () -> app.show(ScreenId.HOME)));
     }
 
     void clearSession() {
@@ -66,10 +66,10 @@ final class AdminScreens {
         difficulty = null;
     }
 
-    private void signedIn(Session signedIn) {
+    private void signedIn(Session signedIn, boolean passwordChanged) {
         administrators.logout(session);
         session = signedIn;
-        dashboard();
+        dashboard(passwordChanged);
     }
 
     private void logOut() {
@@ -79,15 +79,24 @@ final class AdminScreens {
     }
 
     private void dashboard() {
+        dashboard(false);
+    }
+
+    private void dashboard(boolean passwordChanged) {
         Session token = session;
         Account account = guarded(token, () -> administrators.currentAccount(token));
         if (account.mustChangePassword()) {
             changePassword(token, true);
             return;
         }
-        guarded(token, () -> administrators.requireRole(token, Role.ADMIN));
-        Runnable manage = account.role().permits(Role.SUPER_ADMIN) ? () -> attempt(this::administratorList) : null;
-        show(AdminViews.dashboard(account, () -> attempt(this::questionList), manage,
+        Account actor = guarded(token, () -> administrators.requireRole(token, Role.ADMIN));
+        // Leave the question bank's current search and difficulty selection intact.
+        var counts = guarded(token, () -> questions.catalog(token, "", null).counts());
+        boolean superAdmin = actor.role().permits(Role.SUPER_ADMIN);
+        Long activeAdmins = superAdmin ? guarded(token, () -> administrators.listAdministrators(token)
+                .stream().filter(Account::active).count()) : null;
+        Runnable manage = superAdmin ? () -> attempt(this::administratorList) : null;
+        show(AdminViews.dashboard(actor, counts, activeAdmins, passwordChanged, () -> attempt(this::questionList), manage,
                 () -> attempt(() -> changePassword(token, false)), this::logOut));
     }
 
@@ -95,7 +104,7 @@ final class AdminScreens {
         guarded(token, () -> administrators.currentAccount(token));
         show(AdminForms.changePassword(temporary, (current, replacement) ->
                         guarded(token, () -> administrators.changePassword(token, current, replacement)),
-                this::signedIn, temporary ? this::logOut : () -> attempt(this::dashboard)));
+                updated -> signedIn(updated, true), temporary ? this::logOut : () -> attempt(this::dashboard)));
     }
 
     private void questionList() {

@@ -26,9 +26,9 @@ import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
 import java.awt.Image;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
@@ -44,27 +44,11 @@ public final class AdminViews {
 
     private AdminViews() {}
 
-    public static JPanel dashboard(Account account, Runnable questions, Runnable administrators,
+    public static JPanel dashboard(Account account, Map<Difficulty, Integer> counts, Long activeAdmins,
+                                   boolean passwordChanged, Runnable questions, Runnable administrators,
                                    Runnable changePassword, Runnable logout) {
-        JPanel navigation = flow(FlowLayout.RIGHT);
-        navigation.add(button("Change Password", false, changePassword));
-        navigation.add(button("Log Out", false, logout));
-        JPanel screen = page("Admin Dashboard", "Signed in as " + account.name() + "  •  " + account.role(),
-                navigation);
-        JPanel cards = new JPanel(new GridLayout(0, 2, 18, 18));
-        cards.setOpaque(false);
-        cards.add(dashboardCard("Question Management",
-                "Browse, edit and export the questions used on the board.", "Open Question Bank", questions));
-        if (administrators != null) {
-            cards.add(dashboardCard("Admin Management",
-                    "Invite administrators, control account access and reset passwords.", "Manage Administrators",
-                    administrators));
-        }
-        JPanel content = new JPanel(new BorderLayout());
-        content.setOpaque(false);
-        content.add(cards, BorderLayout.NORTH);
-        screen.add(content, BorderLayout.CENTER);
-        return screen;
+        return new AdminDashboard(account, counts, activeAdmins, passwordChanged, questions, administrators,
+                changePassword, logout);
     }
 
     public static JPanel questions(Catalog initial, String keyword, Difficulty level,
@@ -189,20 +173,6 @@ public final class AdminViews {
         buttons.add(button("Dashboard", false, back));
         buttons.add(button("Log Out", false, logout));
         return buttons;
-    }
-
-    private static JPanel dashboardCard(String heading, String description, String action, Runnable open) {
-        JPanel card = new JPanel(new BorderLayout(0, 24));
-        panelStyle(card);
-        JPanel content = transparent(new BorderLayout(0, 8));
-        content.add(title(heading, 24), BorderLayout.NORTH);
-        JLabel copy = label("<html>" + description + "</html>", CREAM);
-        content.add(copy, BorderLayout.CENTER);
-        card.add(content, BorderLayout.CENTER);
-        JPanel controls = flow(FlowLayout.LEFT);
-        controls.add(button(action, true, open));
-        card.add(controls, BorderLayout.SOUTH);
-        return card;
     }
 
     static void panelStyle(JPanel panel) {
