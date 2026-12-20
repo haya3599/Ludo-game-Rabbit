@@ -36,7 +36,7 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.Locale;
 
-/** Swing styling shared by Question Management and its dialogs. */
+/** Swing styling shared by the administration screens and dialogs. */
 final class QuestionUi {
     static final Color PAGE = new Color(23, 16, 33);
     static final Color SURFACE = new Color(35, 26, 49);
@@ -57,7 +57,7 @@ final class QuestionUi {
 
     enum Symbol {
         DASHBOARD, LOG_OUT, BOOK, LEAF, BOLT, FLAME, SEARCH, CHEVRON, SORT_UP, SORT_DOWN, DOWNLOAD, ADD,
-        EDIT, DELETE, CLOSE
+        EDIT, DELETE, CLOSE, LOCK, USERS, SHIELD, CROWN, ARROW_RIGHT, CHECK
     }
 
     private QuestionUi() {}
@@ -296,6 +296,38 @@ final class QuestionUi {
 
     private static void paintSymbol(Graphics2D g, Symbol symbol) {
         switch (symbol) {
+            case LOCK -> {
+                g.drawRoundRect(4, 10, 16, 11, 4, 4);
+                g.drawArc(7, 2, 10, 10, 0, 180);
+                line(g, 7, 7, 7, 10);
+                line(g, 17, 7, 17, 10);
+                line(g, 12, 14, 12, 17);
+            }
+            case USERS -> {
+                g.drawOval(5, 4, 8, 8);
+                g.drawArc(2, 15, 14, 10, 0, 180);
+                g.drawArc(12, 4, 7, 8, -75, 150);
+                g.drawArc(12, 15, 10, 10, 0, 78);
+            }
+            case SHIELD -> {
+                Path2D shield = new Path2D.Double();
+                shield.moveTo(12, 2);
+                shield.lineTo(21, 6);
+                shield.curveTo(21, 15, 19, 18, 12, 22);
+                shield.curveTo(5, 18, 3, 15, 3, 6);
+                shield.closePath();
+                g.draw(shield);
+                line(g, 8, 12, 11, 15, 16, 9);
+            }
+            case CROWN -> {
+                line(g, 2, 6, 7, 11, 12, 3, 17, 11, 22, 6, 19, 17, 5, 17, 2, 6);
+                line(g, 6, 21, 18, 21);
+            }
+            case ARROW_RIGHT -> {
+                line(g, 3, 12, 21, 12);
+                line(g, 14, 5, 21, 12, 14, 19);
+            }
+            case CHECK -> line(g, 4, 12, 10, 18, 20, 6);
             case DASHBOARD -> {
                 g.drawRoundRect(3, 4, 18, 16, 4, 4);
                 line(g, 3, 9, 21, 9);

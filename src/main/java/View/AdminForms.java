@@ -149,28 +149,65 @@ public final class AdminForms {
     public static <T> JPanel changePassword(boolean temporary, ChangePassword<T> action, Consumer<T> changed,
                                            Runnable back) {
         Form form = new Form();
-        JPasswordField current = new JPasswordField(25);
-        JPasswordField replacement = new JPasswordField(25);
-        JPasswordField confirmation = new JPasswordField(25);
-        form.add(temporary ? "Temporary password" : "Current password", current);
-        form.add("New password", replacement);
-        form.add("Confirm new password", confirmation);
-        form.actions("Change Password", temporary ? "Log Out" : "Back to Dashboard", () -> {
-            char[] old = take(current);
-            char[] secret = take(replacement);
-            char[] copy = take(confirmation);
+        PasswordFields fields = new PasswordFields(temporary, form.status);
+        form.cancel = QuestionUi.button(temporary ? "Log Out" : "Back to Dashboard",
+                temporary ? QuestionUi.Symbol.LOG_OUT : QuestionUi.Symbol.DASHBOARD, QuestionUi.Tone.SECONDARY, () -> {
+                    fields.clear();
+                    back.run();
+                });
+        form.submit = QuestionUi.button("Change Password", QuestionUi.Symbol.LOCK, QuestionUi.Tone.GOLD, () -> {
+            char[] old = fields.current.getPassword();
+            char[] secret = fields.replacement.getPassword();
+            if (!fields.validateInput(old, secret)) {
+                wipe(old, secret);
+                return;
+            }
+            fields.clear();
+            fields.setBusy(true);
             form.work(() -> {
                 try {
-                    confirmPassword(secret, copy);
                     return action.submit(old, secret);
                 } finally {
-                    wipe(old, secret, copy);
+                    wipe(old, secret);
                 }
-            }, changed);
-        }, back);
-        form.enterFrom(confirmation);
-        return formPage("Change Password", temporary ? "Choose a permanent password to continue."
-                : "Update the password for your administrator account.", null, PASSWORD_HINT, form);
+            }, result -> {
+                fields.setBusy(false);
+                changed.accept(result);
+            }, failure -> {
+                fields.setBusy(false);
+                form.status.setText("");
+                fields.showFailure(failure);
+            });
+        });
+        form.enterFrom(fields.current);
+        form.enterFrom(fields.replacement);
+        form.enterFrom(fields.confirmation);
+        JPanel controls = QuestionUi.transparent(new GridLayout(1, 2, 12, 0));
+        controls.add(form.cancel);
+        controls.add(form.submit);
+        form.panel.setLayout(new BorderLayout(0, 12));
+        form.panel.add(fields);
+        form.panel.add(controls, BorderLayout.SOUTH);
+
+        JPanel card = QuestionUi.rounded(new BorderLayout(0, 16), new Color(60, 36, 88),
+                QuestionUi.SURFACE, AdminViews.OUTLINE, 26, true);
+        card.setBorder(BorderFactory.createEmptyBorder(22, 30, 27, 30));
+        JPanel heading = QuestionUi.transparent(new BorderLayout(0, 6));
+        JLabel title = AdminViews.title("Change Password", 25);
+        title.setIcon(QuestionUi.icon(QuestionUi.Symbol.LOCK, 26, AdminViews.GOLD));
+        title.setIconTextGap(10);
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(AdminViews.label(temporary ? "Choose a permanent password of 12 to 128 characters."
+                : PASSWORD_HINT, AdminViews.MUTED));
+        card.add(heading, BorderLayout.NORTH);
+        card.add(form.panel);
+        JPanel screen = new JPanel(new GridBagLayout()) {
+            @Override protected void paintComponent(java.awt.Graphics graphics) {
+                QuestionUi.paintBackdrop(graphics, getWidth(), getHeight());
+            }
+        };
+        screen.add(card);
+        return screen;
     }
 
     public static void question(Component parent, Question existing, Difficulty defaultDifficulty,
