@@ -7,7 +7,6 @@ import Model.Role;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -27,6 +26,7 @@ import java.awt.Dialog;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 
 /** Swing forms collect input while the controller owns operations and navigation. */
 public final class AdminForms {
-    private static final Color ERROR = new Color(255, 170, 177);
+    static final Color ERROR = new Color(255, 170, 177);
     private static final String PASSWORD_HINT = "Use a password of 12 to 128 characters.";
 
     private AdminForms() {}
@@ -72,45 +72,78 @@ public final class AdminForms {
     }
 
     public static <T> JPanel login(boolean setup, Login<T> action, Consumer<T> signedIn, Runnable home) {
+        if (!setup) {
+            return signIn(action, signedIn, home);
+        }
         Form form = new Form();
         JTextField name = new JTextField(25);
         JTextField email = new JTextField(25);
         JPasswordField password = new JPasswordField(25);
         JPasswordField confirmation = new JPasswordField(25);
-        JCheckBox showPassword = new JCheckBox("Show password");
-        if (setup) {
-            form.add("Name", name);
-        }
+        form.add("Name", name);
         form.add("Email", email);
         form.add("Password", password);
-        if (setup) {
-            form.add("Confirm password", confirmation);
-        } else {
-            char mask = password.getEchoChar();
-            showPassword.addItemListener(event -> password.setEchoChar(showPassword.isSelected() ? '\0' : mask));
-            form.addOption(showPassword);
-        }
-        form.actions(setup ? "Create Super Admin" : "Sign In", "Back to Home", () -> {
+        form.add("Confirm password", confirmation);
+        form.actions("Create Super Admin", "Back to Home", () -> {
             String displayName = name.getText();
             String address = email.getText();
             char[] secret = take(password);
-            showPassword.setSelected(false);
-            char[] copy = setup ? take(confirmation) : null;
+            char[] copy = take(confirmation);
             form.work(() -> {
                 try {
-                    if (setup) {
-                        confirmPassword(secret, copy);
-                    }
+                    confirmPassword(secret, copy);
                     return action.submit(displayName, address, secret);
                 } finally {
                     wipe(secret, copy);
                 }
             }, signedIn);
         }, home);
-        form.enterFrom(setup ? confirmation : password);
-        return formPage("Admin Login", setup ? "First-time setup" : "Question Management",
-                setup ? "Create the initial Super Admin for this local installation." : "Sign in as an administrator.",
-                setup ? PASSWORD_HINT : null, form);
+        form.enterFrom(confirmation);
+        return formPage("Admin Login", "First-time setup",
+                "Create the initial Super Admin for this local installation.", PASSWORD_HINT, form);
+    }
+
+    private static <T> JPanel signIn(Login<T> action, Consumer<T> signedIn, Runnable home) {
+        Form form = new Form();
+        LoginFields fields = new LoginFields(form.status);
+        form.cancel = QuestionUi.button("Back to Home", null, QuestionUi.Tone.SECONDARY, home);
+        form.submit = QuestionUi.button("Sign In", null, QuestionUi.Tone.GOLD, () -> {
+            String address = fields.email.getText();
+            char[] secret = fields.password.getPassword();
+            if (!fields.validateInput(address, secret)) {
+                wipe(secret);
+                return;
+            }
+            fields.setBusy(true);
+            form.work(() -> {
+                try {
+                    return action.submit("", address, secret);
+                } finally {
+                    wipe(secret);
+                }
+            }, result -> {
+                fields.setBusy(false);
+                signedIn.accept(result);
+            }, failure -> {
+                fields.setBusy(false);
+                fields.showFailure(failure);
+            });
+        });
+        form.enterFrom(fields.email);
+        form.enterFrom(fields.password);
+
+        JPanel buttons = QuestionUi.transparent(new GridLayout(1, 2, 12, 0));
+        buttons.add(form.cancel);
+        buttons.add(form.submit);
+        form.panel.setLayout(new BorderLayout(0, 14));
+        form.panel.add(fields, BorderLayout.CENTER);
+        form.panel.add(buttons, BorderLayout.SOUTH);
+        JPanel card = QuestionUi.rounded(new BorderLayout(0, 20), new Color(60, 32, 85),
+                AdminViews.PANEL, AdminViews.OUTLINE, 24, true);
+        card.setBorder(BorderFactory.createEmptyBorder(26, 30, 32, 30));
+        card.add(AdminViews.title("Sign in as an administrator", 22), BorderLayout.NORTH);
+        card.add(form.panel, BorderLayout.CENTER);
+        return cardPage("Admin Login", "Question Management", card);
     }
 
     public static <T> JPanel changePassword(boolean temporary, ChangePassword<T> action, Consumer<T> changed,
@@ -232,7 +265,6 @@ public final class AdminForms {
     }
 
     private static JPanel formPage(String title, String summary, String intro, String hint, Form form) {
-        JPanel screen = AdminViews.page(title, summary, AdminViews.flow(FlowLayout.RIGHT));
         JPanel card = new JPanel(new BorderLayout(0, 16));
         AdminViews.panelStyle(card);
         if (intro != null) {
@@ -242,6 +274,11 @@ public final class AdminForms {
         if (hint != null) {
             card.add(AdminViews.label(hint, AdminViews.MUTED), BorderLayout.SOUTH);
         }
+        return cardPage(title, summary, card);
+    }
+
+    private static JPanel cardPage(String title, String summary, JPanel card) {
+        JPanel screen = AdminViews.page(title, summary, AdminViews.flow(FlowLayout.RIGHT));
         JPanel center = new JPanel(new GridBagLayout());
         center.setOpaque(false);
         center.add(card);
@@ -273,7 +310,7 @@ public final class AdminForms {
         dialog.setVisible(true);
     }
 
-    private static JTextArea note(String text, Color color, int rows, int columns) {
+    static JTextArea note(String text, Color color, int rows, int columns) {
         JTextArea note = new JTextArea(text, rows, columns);
         note.setEditable(false);
         note.setFocusable(false);
@@ -336,14 +373,6 @@ public final class AdminForms {
             wide(AdminForms.note(text, AdminViews.MUTED, 2, 36));
         }
 
-        private void addOption(JCheckBox option) {
-            option.setOpaque(false);
-            option.setFont(AdminViews.BODY);
-            option.setForeground(AdminViews.CREAM);
-            panel.add(option, position(1));
-            row++;
-        }
-
         private void actions(String action, String cancelText, Runnable run, Runnable close) {
             submit = AdminViews.button(action, true, run);
             cancel = AdminViews.button(cancelText, false, close);
@@ -354,8 +383,8 @@ public final class AdminForms {
             wide(status);
         }
 
-        private void enterFrom(JPasswordField password) {
-            password.addActionListener(event -> submit.doClick());
+        private void enterFrom(JTextField field) {
+            field.addActionListener(event -> submit.doClick());
         }
 
         private void error(Throwable failure) {
@@ -364,6 +393,10 @@ public final class AdminForms {
         }
 
         private <T> void work(Callable<T> operation, Consumer<T> success) {
+            work(operation, success, this::error);
+        }
+
+        private <T> void work(Callable<T> operation, Consumer<T> success, Consumer<Throwable> failure) {
             status.setForeground(AdminViews.MUTED);
             status.setText("Working…");
             submit.setEnabled(false);
@@ -390,10 +423,10 @@ public final class AdminForms {
                             success.accept(result);
                         }
                     } catch (ExecutionException exception) {
-                        error(exception.getCause());
+                        failure.accept(exception.getCause());
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
-                        error(exception);
+                        failure.accept(exception);
                     } catch (StorageException | SecurityException exception) {
                         error(exception);
                     }
