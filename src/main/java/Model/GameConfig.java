@@ -5,15 +5,21 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Settings chosen before an Easy game starts. Difficulty is fixed for Iteration 1.
+ * Settings chosen before a game starts.
  */
 public final class GameConfig {
 
     public static final String DIFFICULTY = "Easy";
 
     private final List<Slot> slots;
+    private final Difficulty difficulty;
 
     public GameConfig(List<Slot> slots) {
+        this(slots, Difficulty.EASY);
+    }
+
+    public GameConfig(List<Slot> slots, Difficulty difficulty) {
+        this.difficulty = difficulty;
         this.slots = new ArrayList<>();
         if (slots != null) {
             this.slots.addAll(slots);
@@ -21,7 +27,11 @@ public final class GameConfig {
     }
 
     public String getDifficulty() {
-        return DIFFICULTY;
+        return difficulty == null ? null : difficulty.getDisplayName();
+    }
+
+    public Difficulty getDifficultyLevel() {
+        return difficulty;
     }
 
     public List<Slot> getSlots() {
@@ -33,16 +43,26 @@ public final class GameConfig {
     }
 
     /**
-     * A name and colour collected from the setup screen. Values may be invalid;
+     * A name, colour and avatar collected from the setup screen. Values may be invalid;
      * {@link GameConfigValidator} decides whether a game may start.
      */
     public static final class Slot {
         private final String name;
         private final PlayerColor color;
+        private final Avatar avatar;
 
         public Slot(String name, PlayerColor color) {
+            this(name, color, Avatar.defaultFor(color));
+        }
+
+        public Slot(String name, PlayerColor color, Avatar avatar) {
+            this.avatar = avatar;
             this.name = name;
             this.color = color;
+        }
+
+        public Avatar getAvatar() {
+            return avatar;
         }
 
         public String getName() {

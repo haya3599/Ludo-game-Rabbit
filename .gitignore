@@ -10,3 +10,11 @@ hs_err_pid*
 replay_pid*
 .DS_Store
 Thumbs.db
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
