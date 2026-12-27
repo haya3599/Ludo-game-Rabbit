@@ -2,6 +2,7 @@ package Controller;
 
 import Model.GameConfig;
 import Model.LudoDatabase;
+import Model.TutorialPreferences;
 import View.AdminForms;
 import View.AudioManager;
 import View.EffectSettings;
@@ -26,15 +27,25 @@ public final class AppController {
     private final AudioManager audio = new AudioManager(effectSettings);
     private Consumer<GameConfig> gameStartHandler;
     private AdminScreens management;
+    private final TutorialController tutorial;
 
     private AppController(boolean setupEnabled) {
         this.setupEnabled = setupEnabled;
         this.frame = new MainFrame(audio);
+        tutorial = new TutorialController(effectSettings, audio, screen -> {
+            register(ScreenId.TUTORIAL, screen);
+            show(ScreenId.TUTORIAL);
+        }, destination -> {
+            if (destination == ScreenId.SETUP) SetupScreens.register(this);
+            show(destination);
+            frame.removeScreen(ScreenId.TUTORIAL.name());
+        });
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent event) {
                 if (management != null) {
                     management.clearSession();
                 }
+                tutorial.close();
                 audio.close();
             }
         });
@@ -49,8 +60,11 @@ public final class AppController {
             app.show(ScreenId.ADMIN);
         } else {
             AdminForms.attempt(app.frame, LudoDatabase::local);
+            app.tutorial.welcome(TutorialPreferences.local());
         }
     }
+
+    TutorialController tutorial() { return tutorial; }
 
     public void register(ScreenId id, JComponent screen) {
         frame.addOrReplace(id.name(), screen);

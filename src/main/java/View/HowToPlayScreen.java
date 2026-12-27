@@ -101,6 +101,10 @@ public final class HowToPlayScreen extends JPanel {
             """;
 
     public HowToPlayScreen(Runnable onBack) {
+        this(onBack, null);
+    }
+
+    public HowToPlayScreen(Runnable onBack, Runnable onPractice) {
         setLayout(new BorderLayout(0, 16));
         setBackground(PURPLE);
         setBorder(new EmptyBorder(22, 32, 24, 32));
@@ -122,7 +126,16 @@ public final class HowToPlayScreen extends JPanel {
         JPanel header = new JPanel(new BorderLayout(16, 0));
         header.setOpaque(false);
         header.add(title, BorderLayout.CENTER);
-        header.add(back, BorderLayout.EAST);
+        JPanel actions = new JPanel(new BorderLayout(10, 0));
+        actions.setOpaque(false);
+        if (onPractice != null) {
+            JButton practice = TutorialScreen.button("Start Tutorial", true);
+            practice.setPreferredSize(new Dimension(195, 46));
+            practice.addActionListener(event -> onPractice.run());
+            actions.add(practice, BorderLayout.CENTER);
+        }
+        actions.add(back, BorderLayout.EAST);
+        header.add(actions, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
 
         JEditorPane content = new JEditorPane("text/html", GUIDE);

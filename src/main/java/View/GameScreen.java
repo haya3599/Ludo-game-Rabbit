@@ -49,6 +49,9 @@ public final class GameScreen extends JPanel {
     private static final Color SOFT = new Color(225, 205, 230);
 
     private final BoardPanel board;
+    private final JPanel side = new RoyalSidePanel();
+    private final JPanel diceRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
+    private final JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
     private final EffectSettings settings;
     private final AudioManager audio;
     private final EffectControls effectControls;
@@ -161,7 +164,6 @@ public final class GameScreen extends JPanel {
         boardArea.add(board, gbc);
 
         // Royal right panel.
-        JPanel side = new RoyalSidePanel();
         side.setOpaque(false);
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
         side.setBorder(new EmptyBorder(12, 25, 15, 25));
@@ -205,7 +207,6 @@ public final class GameScreen extends JPanel {
         identity.add(details, BorderLayout.SOUTH);
         playerCard.add(identity, BorderLayout.CENTER);
 
-        JPanel diceRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
         diceRow.setOpaque(false);
         diceRow.add(regularDice);
         if (multiplierDice != null) {
@@ -290,7 +291,6 @@ public final class GameScreen extends JPanel {
         side.add(Box.createVerticalGlue());
         side.add(Box.createVerticalStrut(10));
 
-        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
         backRow.setOpaque(false);
         backRow.add(leaveButton);
         backRow.add(effectControls);
@@ -314,6 +314,27 @@ public final class GameScreen extends JPanel {
         clock.setInitialDelay(0);
         clock.start();
     }
+
+    /** Embed the live match controls in a guided sidebar without a second clock or exit button. */
+    void installGuide(JPanel guide, JPanel controls) {
+        freezeTime();
+        backRow.removeAll();
+        backRow.setVisible(false);
+        side.removeAll();
+        side.setLayout(new BorderLayout(0, 12));
+        side.setBorder(new EmptyBorder(32, 29, 30, 29));
+        side.add(playerCard, BorderLayout.NORTH);
+        side.add(guide, BorderLayout.CENTER);
+        controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+        controls.add(diceRow);
+        if (multiplierDice != null) controls.add(movementResult);
+        controls.add(Box.createVerticalStrut(14));
+        controls.add(rollButton);
+        side.add(controls, BorderLayout.SOUTH);
+    }
+
+    BoardPanel board() { return board; }
+    JButton rollControl() { return rollButton; }
 
     private static final class DiceDisplay extends JPanel {
         private final String name;
@@ -618,7 +639,7 @@ public final class GameScreen extends JPanel {
         }
     }
 
-    private static final class RoyalButton extends JButton {
+    static final class RoyalButton extends JButton {
         private final boolean primary;
 
         RoyalButton(String text, boolean primary) {
@@ -668,6 +689,7 @@ public final class GameScreen extends JPanel {
                 drawDiamond(g, w - 7, h / 2, 5);
             }
 
+            RoyalDialogSupport.focusRing(g, this, primary ? DARK : LIGHT_GOLD);
             g.dispose();
             super.paintComponent(graphics);
         }

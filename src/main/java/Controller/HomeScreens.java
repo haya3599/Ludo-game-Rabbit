@@ -28,7 +28,7 @@ public final class HomeScreens {
     }
 
     public static void register(AppController app, GameHistoryCsvStore history) {
-        register(app::register, app::show, () -> SetupScreens.register(app), history);
+        register(app::register, app::show, () -> SetupScreens.register(app), history, app.tutorial()::start);
     }
 
     static void register(BiConsumer<ScreenId, JComponent> register, Consumer<ScreenId> show,
@@ -38,6 +38,11 @@ public final class HomeScreens {
 
     static void register(BiConsumer<ScreenId, JComponent> register, Consumer<ScreenId> show,
                          Runnable registerSetup, GameHistoryCsvStore history) {
+        register(register, show, registerSetup, history, null);
+    }
+
+    static void register(BiConsumer<ScreenId, JComponent> register, Consumer<ScreenId> show,
+                         Runnable registerSetup, GameHistoryCsvStore history, Runnable startTutorial) {
         HomeScreen home = new HomeScreen();
         home.setOnNewGame(() -> {
             registerSetup.run();
@@ -53,7 +58,7 @@ public final class HomeScreens {
             }
         });
         register.accept(ScreenId.HOME, home);
-        register.accept(ScreenId.HOW_TO_PLAY, new HowToPlayScreen(() -> show.accept(ScreenId.HOME)));
+        register.accept(ScreenId.HOW_TO_PLAY, new HowToPlayScreen(() -> show.accept(ScreenId.HOME), startTutorial));
     }
 
     private static void openHistory(BiConsumer<ScreenId, JComponent> register, Consumer<ScreenId> show,

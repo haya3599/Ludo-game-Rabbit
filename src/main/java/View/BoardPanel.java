@@ -16,6 +16,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GradientPaint;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 import java.awt.event.MouseAdapter;
@@ -653,7 +654,13 @@ public final class BoardPanel extends JPanel {
         return new Point(originX + square.column() * cell + cell / 2, originY + square.row() * cell + cell / 2);
     }
 
-    private Piece pieceAt(int mouseX, int mouseY) {
+    Rectangle boundsFor(GridPoint square) {
+        updateLayout();
+        Point center = squareCenter(square);
+        return new Rectangle(center.x - cell / 2, center.y - cell / 2, cell, cell);
+    }
+
+    Piece pieceAt(int mouseX, int mouseY) {
         updateLayout();
         Map<GridPoint, List<Piece>> grouped = groupPieces();
         Piece closest = null;
