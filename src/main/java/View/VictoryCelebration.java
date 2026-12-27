@@ -142,6 +142,16 @@ final class VictoryCelebration {
         g.dispose();
     }
 
+    /** Paint the existing bursts and confetti behind a custom celebration card. */
+    void paintBackdrop(Graphics2D source, Rectangle window, long now) {
+        double seconds = secondsAt(now);
+        Graphics2D g = (Graphics2D) source.create();
+        g.setComposite(AlphaComposite.SrcOver.derive(opacity(seconds)));
+        paintPaper(g, window, seconds);
+        paintFireworks(g, window, seconds);
+        g.dispose();
+    }
+
     private void paintPaper(Graphics2D g, Rectangle window, double seconds) {
         AffineTransform transform = g.getTransform();
         for (Paper piece : paper) {
