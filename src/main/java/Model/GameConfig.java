@@ -13,17 +13,27 @@ public final class GameConfig {
 
     private final List<Slot> slots;
     private final Difficulty difficulty;
+    private final boolean aiOpponents;
 
     public GameConfig(List<Slot> slots) {
         this(slots, Difficulty.EASY);
     }
 
     public GameConfig(List<Slot> slots, Difficulty difficulty) {
+        this(slots, difficulty, false);
+    }
+
+    public GameConfig(List<Slot> slots, Difficulty difficulty, boolean aiOpponents) {
+        this.aiOpponents = aiOpponents;
         this.difficulty = difficulty;
         this.slots = new ArrayList<>();
         if (slots != null) {
             this.slots.addAll(slots);
         }
+    }
+
+    public boolean hasAiOpponents() {
+        return aiOpponents;
     }
 
     public String getDifficulty() {

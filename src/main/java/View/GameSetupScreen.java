@@ -47,6 +47,8 @@ public final class GameSetupScreen extends JPanel {
 
     private final JLabel errorLabel = new JLabel(" ");
 
+    private boolean aiMode;
+    private final String[] friendNames = new String[4];
     private int playerCount = 2;
     private Runnable onBack = () -> {};
     private Runnable onStart = () -> {};
@@ -74,18 +76,27 @@ public final class GameSetupScreen extends JPanel {
         title.setForeground(SOFT_GOLD);
         title.setAlignmentX(LEFT_ALIGNMENT);
 
-        JLabel subtitle = new JLabel(
-                "Choose your players, claim your colors, and let the game begin."
-        );
-        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
-        subtitle.setForeground(MUTED);
-        subtitle.setAlignmentX(LEFT_ALIGNMENT);
+        JPanel modes = new JPanel(new GridLayout(1, 2, 14, 0));
+        modes.setOpaque(false);
+        modes.setAlignmentX(LEFT_ALIGNMENT);
+        modes.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        ButtonGroup group = new ButtonGroup();
+        for (boolean computer : new boolean[]{false, true}) {
+            RoyalButton button = new RoyalButton(computer ? "Play with AI" : "Play with Friends",
+                    new Color(62, 33, 86), GOLD, NAVY);
+            button.setModel(new JToggleButton.ToggleButtonModel());
+            group.add(button);
+            button.addItemListener(event -> button.setForeground(button.isSelected() ? NAVY : IVORY));
+            button.addActionListener(event -> setAiMode(computer));
+            button.setSelected(!computer);
+            modes.add(button);
+        }
 
         content.add(edition);
         content.add(Box.createVerticalStrut(9));
         content.add(title);
         content.add(Box.createVerticalStrut(8));
-        content.add(subtitle);
+        content.add(modes);
         content.add(Box.createVerticalStrut(9));
 
         JSeparator line = new JSeparator();
@@ -97,7 +108,7 @@ public final class GameSetupScreen extends JPanel {
         content.add(Box.createVerticalStrut(9));
 
         // DIFFICULTY
-        content.add(sectionLabel("01", "GAME MODE"));
+        content.add(sectionLabel("01", "DIFFICULTY"));
         content.add(Box.createVerticalStrut(9));
 
         JPanel difficulty = new JPanel(
@@ -201,6 +212,11 @@ countRow.setPreferredSize(new Dimension(850, 48));
             playersContainer.add(Box.createVerticalStrut(5));
         }
 
+        nameFields[0].getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            public void insertUpdate(javax.swing.event.DocumentEvent event) { refreshAiNames(); }
+            public void removeUpdate(javax.swing.event.DocumentEvent event) { refreshAiNames(); }
+            public void changedUpdate(javax.swing.event.DocumentEvent event) { refreshAiNames(); }
+        });
         refreshRabbits();
 
         // Reserve the full four-player area even when only two are visible.
@@ -280,17 +296,26 @@ countRow.setPreferredSize(new Dimension(850, 48));
         content.add(actions);
 
         // Anchor the setup below the fixed TEAM RABBIT branding.
-        // Unlike GridBagLayout, BorderLayout.NORTH never vertically recenters
-        // the header when the number of visible player rows changes.
         JPanel stage = new JPanel(new BorderLayout(8, 0));
         stage.setOpaque(false);
         stage.add(content, BorderLayout.CENTER);
-        stage.add(new RoyalRabbitSidePanel(), BorderLayout.EAST);
+        JPanel artwork = new RoyalRabbitSidePanel();
+        stage.add(artwork, BorderLayout.EAST);
 
-        JPanel anchoredLayout = new JPanel(new BorderLayout());
+        JPanel anchoredLayout = new JPanel(null) {
+            @Override public void doLayout() {
+                int margin = Math.max(10, Math.min(110, (getWidth() - 1000) / 3));
+                int width = getWidth() - margin - Math.min(65, margin);
+                edition.setVisible(getHeight() >= 750 && margin >= 75);
+                int artWidth = Math.min(350, getWidth() / 4);
+                if (artwork.getPreferredSize().width != artWidth) {
+                    artwork.setPreferredSize(new Dimension(artWidth, 520));
+                }
+                stage.setBounds(margin, 48, width, Math.min(730, getHeight() - 48));
+            }
+        };
         anchoredLayout.setOpaque(false);
-        anchoredLayout.setBorder(new EmptyBorder(48, 110, 0, 65));
-        anchoredLayout.add(stage, BorderLayout.NORTH);
+        anchoredLayout.add(stage);
         add(anchoredLayout, BorderLayout.CENTER);
 
         refreshCountButtons();
@@ -425,10 +450,36 @@ countRow.setPreferredSize(new Dimension(850, 48));
         return menu;
     }
 
+    private void setAiMode(boolean enabled) {
+        if (aiMode == enabled) return;
+        aiMode = enabled;
+        for (int i = 1; i < nameFields.length; i++) {
+            if (enabled) friendNames[i] = nameFields[i].getText();
+            else nameFields[i].setText(friendNames[i]);
+            nameFields[i].setEditable(!enabled);
+            rabbitButtons[i].setEnabled(!enabled);
+            rabbitButtons[i].setText(enabled ? "AI opponent" : "Change avatar  ?");
+        }
+        refreshAiNames();
+        refreshRabbits();
+        refreshPlayerRows();
+    }
+
+    private void refreshAiNames() {
+        if (!aiMode) return;
+        String human = nameFields[0].getText().trim();
+        int seat = 1;
+        for (String name : List.of("Luna AI", "Felix AI", "Clover AI", "Jasper AI")) {
+            if (!name.equalsIgnoreCase(human)) nameFields[seat++].setText(name);
+            if (seat == nameFields.length) break;
+        }
+    }
+
     private void refreshRabbits() {
         for (int i = 0; i < rabbits.length; i++) {
             rabbitButtons[i].setIcon(RabbitIcons.icon(rabbits[i], 48));
-            String label = "Choose rabbit for Player " + (i + 1) + " (" + rabbits[i] + ")";
+            rabbitButtons[i].setDisabledIcon(rabbitButtons[i].getIcon());
+            String label = aiMode && i > 0 ? "AI rabbit: " + rabbits[i] : "Choose rabbit for Player " + (i + 1) + " (" + rabbits[i] + ")";
             rabbitButtons[i].setToolTipText(label);
             rabbitButtons[i].getAccessibleContext().setAccessibleName(label);
         }
@@ -575,7 +626,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
                         colorButtons[player][i];
 
                 if (button != null) {
-                    button.setEnabled(true);
+                    button.setEnabled(!aiMode || player == 0);
                     button.setSelected(
                             selectedColors[player] == COLORS[i]
                     );
@@ -662,7 +713,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
         }
 
         Difficulty difficulty = Difficulty.valueOf(difficultyOptions.getSelection().getActionCommand());
-        return new GameConfig(slots, difficulty);
+        return new GameConfig(slots, difficulty, aiMode);
     }
 
     public void showError(String message) {

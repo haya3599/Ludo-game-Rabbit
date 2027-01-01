@@ -979,7 +979,7 @@ public final class GameScreen extends JPanel {
     public void announceTurn(Player player) {
         playerPulse = System.nanoTime();
         if (isShowing()) {
-            feedback.announceTurn("Your turn! " + player.getName());
+            feedback.announceTurn(player.isComputer() ? player.getName() + " is playing" : "Your turn! " + player.getName());
             startCosmetics();
         }
     }
