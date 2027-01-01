@@ -50,7 +50,8 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 
 | Class | Responsibility |
 | --- | --- |
-| `AppController` | Starts on the home screen, switches screens, and accepts a validated configuration |
+| `AppController` | Opens the welcome screen on each normal launch, switches screens, and accepts a validated configuration |
+| `TutorialController` | Runs Royal Practice with an in-memory `TutorialSession` and handles navigation to Home or player setup |
 | `ScreenRegistry` | Registers the screens that belong to the integrated build |
 | `HomeScreens` | Connects Home to setup, the guide, admin sign-in, and Game History, which loads completed matches from the local CSV |
 | `AdminScreens` | Routes admin sign-in and protected pages and checks permissions before calling management services |
@@ -59,6 +60,10 @@ Elapsed time starts when the game screen is created and is updated by a Swing ti
 | `GameplayController` | Roll Dice and piece clicks |
 
 `Main` starts Swing and passes the explicit initial-setup launch option to `AppController`.
+
+On normal launches, `TutorialController.welcome()` offers practice or Home without reading a saved choice. Both **Skip & Play** and **Skip Tutorial** navigate to `ScreenId.HOME`. **New Game** from Home and **Start a Real Game** after completing practice open `ScreenId.SETUP`. The illustrated How to Play guide can restart practice without writing to match history.
+
+`TutorialLaunchTest` checks both skip paths across repeated welcomes. Run it with the home-screen tests using `mvn -Dtest=TutorialLaunchTest,HomeScreensTest test`.
 
 ## Question and account storage
 

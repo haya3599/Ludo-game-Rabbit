@@ -30,6 +30,14 @@ ludo-game/
 └── docs/
 ```
 
+## Start playing
+
+Every normal launch offers **Start Tutorial** and **Skip & Play**. Start Tutorial opens Royal Practice, an 11-lesson introduction on the game board. **Skip & Play** on the welcome screen and **Skip Tutorial** during practice both take you to Home. Practice does not create a Game History entry.
+
+From Home, choose **New Game** and select **Play with Friends** or **Play with AI**. Choose 2–4 players in total and a difficulty. Computer opponents receive names and avatars automatically. After completing the tutorial, **Start a Real Game** opens the same setup screen.
+
+Choose **How to Play** on Home to browse illustrated topics, expand special rules or replay the tutorial.
+
 ## Iteration 2
 
 - Set up a local game for 2–4 players with names, unique colours, and a difficulty. Each player starts with four pieces in their castle.

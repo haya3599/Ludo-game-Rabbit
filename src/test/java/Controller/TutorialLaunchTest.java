@@ -47,11 +47,14 @@ class TutorialLaunchTest {
                         start.doClick(0);
                         assertInstanceOf(TutorialScreen.class, screens.get(1));
                         assertTrue(destinations.isEmpty());
+                        var skipTutorial = button(screens.get(1), "Skip Tutorial");
+                        assertNotNull(skipTutorial);
+                        skipTutorial.doClick(0);
                     } else {
                         skip.doClick(0);
-                        assertEquals(java.util.List.of(ScreenId.SETUP), destinations);
                         assertEquals(1, screens.size());
                     }
+                    assertEquals(java.util.List.of(ScreenId.HOME), destinations);
                 });
             } finally {
                 SwingUtilities.invokeAndWait(tutorial::close);

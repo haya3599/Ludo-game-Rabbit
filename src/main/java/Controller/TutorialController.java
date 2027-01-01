@@ -34,7 +34,7 @@ final class TutorialController {
     }
 
     void welcome() {
-        showMilestone(TutorialMilestone.welcome(settings, this::start, () -> leave(ScreenId.SETUP)));
+        showMilestone(TutorialMilestone.welcome(settings, this::start, () -> leave(ScreenId.HOME)));
     }
 
     private void showMilestone(TutorialMilestone screen) {
@@ -53,7 +53,7 @@ final class TutorialController {
         if (view != null) view.stop();
         Game game = session.game();
         TutorialScreen next = new TutorialScreen(game, settings, audio,
-                this::start, () -> leave(ScreenId.SETUP), () -> leave(ScreenId.HOME));
+                this::start, () -> leave(ScreenId.HOME), () -> leave(ScreenId.HOME));
         view = next;
         next.onInput(this::roll, this::choose, this::answer);
         presentation = new GameplayPresentation(game, next.match(), () -> view != next, next::outcome);
