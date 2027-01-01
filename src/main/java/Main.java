@@ -1,4 +1,6 @@
 import Controller.AppController;
+import Controller.EffectsPreview;
+import View.RoyalScrollBarUI;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -11,7 +13,12 @@ public class Main {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             installLookAndFeel();
-            AppController.launch();
+            UIManager.put("ScrollBarUI", RoyalScrollBarUI.class.getName());
+            if (args.length == 1 && "--preview-effects".equals(args[0])) {
+                EffectsPreview.launch();
+            } else {
+                AppController.launch(args.length == 1 && "--setup-admin".equals(args[0]));
+            }
         });
     }
 

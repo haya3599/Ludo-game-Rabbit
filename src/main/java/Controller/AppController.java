@@ -1,11 +1,17 @@
 package Controller;
 
 import Model.GameConfig;
+import Model.LudoDatabase;
+import View.AdminForms;
+import View.AudioManager;
+import View.EffectSettings;
 import View.MainFrame;
 import View.PlaceholderScreen;
 
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.function.Consumer;
 
 /**
@@ -15,24 +21,64 @@ import java.util.function.Consumer;
 public final class AppController {
 
     private final MainFrame frame;
+    private final boolean setupEnabled;
+    private final EffectSettings effectSettings = EffectSettings.persistent();
+    private final AudioManager audio = new AudioManager(effectSettings);
     private Consumer<GameConfig> gameStartHandler;
+    private AdminScreens management;
+    private final TutorialController tutorial;
 
-    private AppController() {
-        this.frame = new MainFrame();
+    private AppController(boolean setupEnabled) {
+        this.setupEnabled = setupEnabled;
+        this.frame = new MainFrame(audio);
+        tutorial = new TutorialController(effectSettings, audio, screen -> {
+            register(ScreenId.TUTORIAL, screen);
+            show(ScreenId.TUTORIAL);
+        }, destination -> {
+            if (destination == ScreenId.SETUP) SetupScreens.register(this);
+            show(destination);
+            frame.removeScreen(ScreenId.TUTORIAL.name());
+        });
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) {
+                if (management != null) {
+                    management.clearSession();
+                }
+                tutorial.close();
+                audio.close();
+            }
+        });
     }
 
-    public static void launch() {
-        AppController app = new AppController();
+    public static void launch(boolean setupEnabled) {
+        AppController app = new AppController(setupEnabled);
         ScreenRegistry.registerAll(app);
-        app.showInitialScreen();
+        if (setupEnabled) app.showInitialScreen();
+        else app.tutorial.welcome();
         app.frame.setVisible(true);
+        if (setupEnabled) {
+            app.show(ScreenId.ADMIN);
+        } else {
+            AdminForms.attempt(app.frame, LudoDatabase::local);
+        }
     }
+
+    TutorialController tutorial() { return tutorial; }
 
     public void register(ScreenId id, JComponent screen) {
         frame.addOrReplace(id.name(), screen);
     }
 
     public void show(ScreenId id) {
+        if (id == ScreenId.ADMIN) {
+            AdminForms.attempt(frame, () -> {
+                if (management == null) {
+                    management = new AdminScreens(this, setupEnabled);
+                }
+                management.open();
+            });
+            return;
+        }
         if (!frame.hasScreen(id.name())) {
             JOptionPane.showMessageDialog(
                     frame,
@@ -42,10 +88,22 @@ public final class AppController {
             return;
         }
         frame.showScreen(id.name());
+        if (management != null) {
+            management.clearSession();
+            frame.removeScreen(ScreenId.ADMIN.name());
+        }
     }
 
     public MainFrame getFrame() {
         return frame;
+    }
+
+    EffectSettings effectSettings() {
+        return effectSettings;
+    }
+
+    AudioManager audio() {
+        return audio;
     }
 
     public void setGameStartHandler(Consumer<GameConfig> gameStartHandler) {

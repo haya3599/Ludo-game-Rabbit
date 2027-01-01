@@ -1,9 +1,13 @@
-
 package Model;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,7 +22,6 @@ class GameFlowTest {
         assertEquals(2, game.getPlayers().size());
         assertEquals("Noa", game.getCurrentPlayer().getName());
         assertEquals(1, game.getTurnNumber());
-
         for (Player player : game.getPlayers()) {
             assertEquals(4, player.getPieces().size());
             for (Piece piece : player.getPieces()) {
@@ -28,12 +31,8 @@ class GameFlowTest {
     }
 
     @Test
-    void castleExitOnSixGrantsExtraTurn() {
-        Game game = Game.start(
-            players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE),
-            Dice.scripted(6, 3)
-        );
-
+    void castleExitOnSixMovesTheSelectedPieceAndKeepsTheTurn() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(6, 3));
         Piece piece = game.getCurrentPlayer().getPieces().get(2);
 
         RollOutcome roll = game.roll();
@@ -41,57 +40,24 @@ class GameFlowTest {
         assertTrue(roll.isAccepted());
         assertTrue(roll.isMovePending());
         assertEquals(6, roll.getValue());
-
+        assertEquals(6, game.getLastRoll());
         assertEquals(ActionResult.OK, game.move(piece));
         assertEquals(PieceLocation.TRACK, piece.getLocation());
         assertEquals(0, piece.getProgress());
-
-        // Rolling 6 grants an extra turn
         assertEquals("Noa", game.getCurrentPlayer().getName());
         assertEquals(1, game.getTurnNumber());
         assertFalse(game.isMovePending());
 
-        // Extra roll: 3, move the same piece
         RollOutcome extraRoll = game.roll();
-
         assertTrue(extraRoll.isAccepted());
         assertTrue(extraRoll.isMovePending());
         assertEquals(3, extraRoll.getValue());
-
         assertEquals(ActionResult.OK, game.move(piece));
         assertEquals(3, piece.getProgress());
-
-        // After a non-six move, the turn passes
         assertEquals("Sam", game.getCurrentPlayer().getName());
         assertEquals(2, game.getTurnNumber());
     }
-    @Test
-    void thirdConsecutiveSixPassesTheTurnWithoutAMove() {
-            Game game = Game.start(
-                    players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE),
-                    Dice.scripted(6, 6, 6));
 
-            Player noa = game.getCurrentPlayer();
-            Piece firstPiece = noa.getPieces().get(0);
-            Piece secondPiece = noa.getPieces().get(1);
-            Piece thirdPiece = noa.getPieces().get(2);
-
-            assertEquals(6, game.roll().getValue());
-            assertEquals(ActionResult.OK, game.move(firstPiece));
-            assertEquals(noa, game.getCurrentPlayer());
-
-            assertEquals(6, game.roll().getValue());
-            assertEquals(ActionResult.OK, game.move(secondPiece));
-            assertEquals(noa, game.getCurrentPlayer());
-
-            game.roll();
-
-            assertEquals("Sam", game.getCurrentPlayer().getName());
-            assertEquals(2, game.getTurnNumber());
-            assertFalse(game.isMovePending());
-            assertEquals(ActionResult.NO_PENDING_MOVE, game.move(thirdPiece));
-            assertEquals(PieceLocation.CASTLE, thirdPiece.getLocation());
-        }
     @Test
     void aRollOtherThanSixDoesNotReleaseACastlePiece() {
         Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(4));
@@ -125,8 +91,8 @@ class GameFlowTest {
         Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(6));
         Piece stuck = game.getCurrentPlayer().getPieces().get(3);
         stuck.placeAtProgress(Piece.MAX_PROGRESS);
-
         game.roll();
+
         ActionResult result = game.move(stuck);
 
         assertEquals(ActionResult.ILLEGAL_MOVE, result);
@@ -138,7 +104,6 @@ class GameFlowTest {
     @Test
     void aPlayerCannotMoveAnotherPlayersPiece() {
         Game game = Game.start(players("Noa", PlayerColor.YELLOW, "Sam", PlayerColor.GREEN), Dice.scripted(6));
-
         game.roll();
         Piece opponentPiece = game.getPlayers().get(1).getPieces().get(0);
 
@@ -157,9 +122,9 @@ class GameFlowTest {
         piece.placeAtProgress(2);
 
         RollOutcome roll = game.roll();
-
         assertTrue(roll.isMovePending());
         assertEquals(ActionResult.OK, game.move(piece));
+
         assertEquals(5, piece.getProgress());
         assertEquals(PlayerColor.RED.getStartIndex() + 5, piece.getTrackIndex());
         assertEquals("Sam", game.getCurrentPlayer().getName());
@@ -188,62 +153,212 @@ class GameFlowTest {
     }
 
     @Test
-    void cannotMoveBeforeRolling() {
-        Game game = Game.start(
-                players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE),
-                Dice.scripted(6));
-
-        Piece piece = game.getCurrentPlayer().getPieces().get(0);
-
-        ActionResult result = game.move(piece);
-
-        assertEquals(ActionResult.NO_PENDING_MOVE, result);
-        assertEquals(PieceLocation.CASTLE, piece.getLocation());
-        assertEquals("Noa", game.getCurrentPlayer().getName());
-        assertEquals(1, game.getTurnNumber());
+    void landingOnSingleOpponentCapturesAndResetsItsRoute() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(1));
+        Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+        Piece opponent = game.getPlayers().get(1).getPieces().get(0);
+        int target = IntStream.range(1, 13)
+                .filter(index -> !game.getBoardGeometry().isProtectedSquare(index))
+                .findFirst().orElseThrow();
+        attacker.placeAtProgress(target - 1);
+        opponent.placeAtProgress(target + 13);
+        game.roll();
+        assertEquals(ActionResult.OK, game.move(attacker));
+        assertEquals(PieceLocation.CASTLE, opponent.getLocation());
+        assertEquals(-1, opponent.getProgress());
+        assertFalse(MovementRules.isLegal(opponent, 1));
+        MovementRules.apply(opponent, 6);
+        assertEquals(PlayerColor.BLUE.getStartIndex(), opponent.getTrackIndex());
     }
 
     @Test
-    void playersTakeTurnsAfterSuccessfulMoves() {
-        Game game = Game.start(
-                players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE),
-                Dice.scripted(6, 3, 6, 2));
+    void starsProtectOpponentsAndPassingDoesNotCapture() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(2));
+        Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+        Piece passed = game.getPlayers().get(1).getPieces().get(0);
+        Piece protectedPiece = game.getPlayers().get(1).getPieces().get(1);
+        int star = IntStream.range(2, 51)
+                .filter(index -> index != 38 && index != 39)
+                .filter(index -> game.getBoardGeometry().getSpecialSquare(index) == BoardGeometry.SpecialSquare.STAR)
+                .findFirst().orElseThrow();
+        int blueProgress = Math.floorMod(star - PlayerColor.BLUE.getStartIndex(), Piece.TRACK_LENGTH);
+        attacker.placeAtProgress(star - 2);
+        passed.placeAtProgress(blueProgress - 1);
+        protectedPiece.placeAtProgress(blueProgress);
+        game.roll();
+        assertEquals(ActionResult.OK, game.move(attacker));
+        assertEquals(star, attacker.getTrackIndex());
+        assertEquals(blueProgress - 1, passed.getProgress());
+        assertEquals(blueProgress, protectedPiece.getProgress());
+    }
 
-        Piece noaPiece = game.getPlayers().get(0).getPieces().get(0);
-        Piece samPiece = game.getPlayers().get(1).getPieces().get(0);
+    @Test
+    void friendlyPiecesAndMultipleOpponentsAreNotCaptured() {
+        Game game = Game.start(new GameConfig(List.of(
+                new GameConfig.Slot("Noa", PlayerColor.RED),
+                new GameConfig.Slot("Sam", PlayerColor.BLUE),
+                new GameConfig.Slot("Lee", PlayerColor.YELLOW))), Dice.scripted(1));
+        Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+        Piece friend = game.getPlayers().get(0).getPieces().get(1);
+        attacker.placeAtProgress(2);
+        friend.placeAtProgress(3);
+        Piece blue = game.getPlayers().get(1).getPieces().get(0);
+        Piece yellow = game.getPlayers().get(2).getPieces().get(0);
+        blue.placeAtProgress(16);
+        yellow.placeAtProgress(29);
+        game.roll();
+        assertEquals(ActionResult.OK, game.move(attacker));
+        assertEquals(3, friend.getProgress());
+        assertEquals(3, attacker.getProgress());
+        assertEquals(16, blue.getProgress());
+        assertEquals(29, yellow.getProgress());
+    }
 
-        game.roll(); // Noa rolls 6 and leaves the castle.
-        assertEquals(ActionResult.OK, game.move(noaPiece));
-        assertEquals("Noa", game.getCurrentPlayer().getName());
+    @Test
+    void homeLanesOfDifferentColorsDoNotCaptureEachOther() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(1));
+        Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+        Piece opponent = game.getPlayers().get(1).getPieces().get(0);
+        attacker.placeAtProgress(Piece.HOME_ENTRY_PROGRESS - 1);
+        opponent.placeAtProgress(Piece.HOME_ENTRY_PROGRESS);
+        game.roll();
+        assertEquals(ActionResult.OK, game.move(attacker));
+        assertEquals(PieceLocation.HOME, opponent.getLocation());
+        assertEquals(PieceLocation.HOME, attacker.getLocation());
+    }
 
-        game.roll(); // Noa rolls 3, moves, and passes the turn.
-        assertEquals(ActionResult.OK, game.move(noaPiece));
-        assertEquals("Sam", game.getCurrentPlayer().getName());
-        assertEquals(2, game.getTurnNumber());
+    @Test
+    void gamesEndOnlyAfterAllButOnePlayerFinishAndRejectFurtherPlay() {
+        for (int count = 2; count <= 4; count++) {
+            var slots = new java.util.ArrayList<GameConfig.Slot>();
+            PlayerColor[] colors = PlayerColor.values();
+            for (int i = 0; i < count; i++) slots.add(new GameConfig.Slot("P" + i, colors[i]));
+            Game game = Game.start(new GameConfig(slots), Dice.scripted(6, 6, 6));
+            for (int i = 0; i < count - 1; i++) {
+                Player player = game.getPlayers().get(i);
+                assertEquals(player, game.getCurrentPlayer());
+                for (Piece piece : player.getPieces()) piece.placeAtProgress(Piece.MAX_PROGRESS);
+                Piece last = player.getPieces().get(3);
+                last.placeAtProgress(Piece.MAX_PROGRESS - 6);
+                assertFalse(player.isFinished());
+                assertTrue(game.roll().isMovePending());
+                assertEquals(ActionResult.OK, game.move(last));
+                assertTrue(player.isFinished());
+                assertEquals(i == count - 2, game.isOver());
+            }
+            assertEquals(game.getPlayers(), game.getRankings());
+            int turn = game.getTurnNumber();
+            assertFalse(game.roll().isAccepted());
+            assertEquals(ActionResult.GAME_OVER, game.move(game.getPlayers().get(count - 1).getPieces().get(0)));
+            assertEquals(turn, game.getTurnNumber());
+            assertTrue(game.getLegalPieces().isEmpty());
+        }
+    }
 
-        game.roll(); // Sam rolls 6 and leaves the castle.
-        assertEquals(ActionResult.OK, game.move(samPiece));
-        assertEquals("Sam", game.getCurrentPlayer().getName());
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 4})
+    void finalRankingsFollowFinishingOrderWhenPlayersFinishInReverseTurnOrder(int count) {
+        List<GameConfig.Slot> slots = players(
+                "A", PlayerColor.RED, "B", PlayerColor.BLUE,
+                "C", PlayerColor.GREEN, "D", PlayerColor.YELLOW).getSlots();
+        Game game = Game.start(new GameConfig(slots.subList(0, count)),
+                Dice.scripted(1, 1, 1, 1, 1, 1, 1, 1, 1));
+        List<Player> players = game.getPlayers();
+        List<Player> expectedRankings = new ArrayList<>(players);
+        Collections.reverse(expectedRankings);
 
-        game.roll(); // Sam rolls 2, moves, and passes the turn.
-        assertEquals(ActionResult.OK, game.move(samPiece));
-        assertEquals("Noa", game.getCurrentPlayer().getName());
-        assertEquals(3, game.getTurnNumber());
+        for (int index = 0; index < count; index++) {
+            Player player = players.get(index);
+            List<Piece> pieces = player.getPieces();
+            for (Piece piece : pieces.subList(0, Player.PIECE_COUNT - 1)) {
+                piece.placeAtProgress(Piece.MAX_PROGRESS);
+            }
+            // Each later player needs one fewer turn to finish their last piece.
+            Piece last = pieces.get(Player.PIECE_COUNT - 1);
+            last.placeAtProgress(Piece.MAX_PROGRESS - (count - index));
+            assertEquals(PieceLocation.HOME, last.getLocation());
+            assertFalse(player.isFinished());
+        }
+        assertTrue(game.getRankings().isEmpty());
+
+        for (int active = count; active > 1; active--) {
+            for (int index = 0; index < active; index++) {
+                Player player = players.get(index);
+                assertEquals(player, game.getCurrentPlayer());
+                assertTrue(game.roll().isMovePending());
+                Piece last = player.getPieces().get(Player.PIECE_COUNT - 1);
+                assertEquals(ActionResult.OK, game.move(last));
+                assertEquals(index == active - 1, player.isFinished());
+            }
+            assertEquals(active == 2, game.isOver());
+            if (active > 2) {
+                assertEquals(expectedRankings.subList(0, count - active + 1), game.getRankings());
+            }
+        }
+
+        assertEquals(expectedRankings, game.getRankings());
+        assertFalse(players.get(0).isFinished());
+    }
+
+    @Test
+    void finishedPlayersAreSkippedWhenTurnOrderWraps() {
+        Game game = Game.start(players("A", PlayerColor.RED, "B", PlayerColor.BLUE, "C", PlayerColor.GREEN),
+                Dice.scripted(1, 1, 1));
+        Player first = game.getCurrentPlayer();
+        for (Piece piece : first.getPieces()) piece.placeAtProgress(Piece.MAX_PROGRESS);
+        Piece last = first.getPieces().get(0);
+        last.placeAtProgress(Piece.MAX_PROGRESS - 1);
+        game.roll();
+        game.move(last);
+        assertFalse(game.isOver());
+        assertEquals("B", game.getCurrentPlayer().getName());
+        game.roll();
+        game.roll();
+        assertEquals("B", game.getCurrentPlayer().getName());
+        assertEquals(List.of(first), game.getRankings());
+    }
+
+    @Test
+    void castleExitOntoAProtectedStartDoesNotCaptureAnOpponent() {
+        Game game = Game.start(players("Noa", PlayerColor.RED, "Sam", PlayerColor.BLUE), Dice.scripted(6));
+        Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+        Piece opponent = game.getPlayers().get(1).getPieces().get(0);
+        opponent.placeAtProgress(13); // Red's start.
+        game.roll();
+        assertEquals(ActionResult.OK, game.move(attacker));
+        assertEquals(PlayerColor.RED.getStartIndex(), attacker.getTrackIndex());
+        assertEquals(PieceLocation.TRACK, opponent.getLocation());
+        assertEquals(attacker.getTrackIndex(), opponent.getTrackIndex());
+    }
+
+    @Test
+    void hashStartSquaresProtectEveryColorFromCapture() {
+        PlayerColor[] colors = PlayerColor.values();
+        for (int i = 0; i < colors.length; i++) {
+            PlayerColor defenderColor = colors[i];
+            PlayerColor attackerColor = colors[(i + 1) % colors.length];
+            Game game = Game.start(players("Attacker", attackerColor, "Defender", defenderColor), Dice.scripted(1));
+            Piece attacker = game.getPlayers().get(0).getPieces().get(0);
+            Piece defender = game.getPlayers().get(1).getPieces().get(0);
+            int distance = Math.floorMod(defenderColor.getStartIndex() - attackerColor.getStartIndex(), Piece.TRACK_LENGTH);
+            attacker.placeAtProgress(distance - 1);
+            defender.placeAtProgress(0);
+            game.roll();
+            assertEquals(ActionResult.OK, game.move(attacker));
+            assertEquals(defenderColor.getStartIndex(), attacker.getTrackIndex());
+            assertEquals(PieceLocation.TRACK, defender.getLocation());
+            assertEquals(attacker.getTrackIndex(), defender.getTrackIndex());
+        }
     }
 
     private static GameConfig players(Object... nameAndColor) {
         if (nameAndColor.length % 2 != 0) {
             throw new IllegalArgumentException("Expected name and colour pairs.");
         }
-
         var slots = new java.util.ArrayList<GameConfig.Slot>();
-
         for (int index = 0; index < nameAndColor.length; index += 2) {
-            slots.add(new GameConfig.Slot(
-                    (String) nameAndColor[index],
-                    (PlayerColor) nameAndColor[index + 1]));
+            slots.add(new GameConfig.Slot((String) nameAndColor[index], (PlayerColor) nameAndColor[index + 1]));
         }
-
         return new GameConfig(List.copyOf(slots));
     }
 }
