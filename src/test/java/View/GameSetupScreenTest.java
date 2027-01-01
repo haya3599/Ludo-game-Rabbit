@@ -55,6 +55,8 @@ class GameSetupScreenTest {
             }
             button(setup, "Play with Friends"::equals).doClick(0);
             assertEquals("Sam", fields.get(1).getText());
+            assertEquals(4, components(setup).filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .filter(b -> "Change avatar  ▾".equals(b.getText())).count());
             assertTrue(fields.get(1).isEditable());
             assertFalse(setup.readConfig().hasAiOpponents());
         });

@@ -13,7 +13,6 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JLabel;
 import javax.swing.JTable;
@@ -296,7 +295,16 @@ class HomeScreensTest {
     @Test
     void guideShowsRequiredSectionsAndExplainsSpecialSquares() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            String text = guideText(find(new HowToPlayScreen(() -> {}), JEditorPane.class));
+            HowToPlayScreen guide = new HowToPlayScreen(() -> {});
+            StringBuilder lessons = new StringBuilder();
+            for (String topic : List.of("Game Objective", "Starting a Game", "Dice Rules", "Moving Pieces",
+                    "Captures and Blocks", "Question Squares", "Surprise Squares", "Difficulty Levels",
+                    "Playing with AI", "Winning")) {
+                button(guide, topic).doClick(0);
+                lessons.append(topic).append(" ").append(guideText(find(guide, JEditorPane.class))).append(" ");
+                assertTrue(button(guide, topic).isSelected());
+            }
+            String text = lessons.toString();
             for (String required : List.of(
                     "Game Objective", "Starting a Game", "Basic Dice Rules", "Moving Pieces",
                     "Captures and Protection", "Difficulty Levels", "Special Squares",
@@ -304,8 +312,8 @@ class HomeScreensTest {
                     "Choose Easy, Medium, or Hard, then select Start Game", "Regular 6",
                     "grants an extra roll", "would overshoot final home", "The third 6 is canceled",
                     "must match the steps still needed", "Double Block",
-                    "Easy is available now", "Medium is available now", "Boost Dice (1–3)",
-                    "Hard is available now", "UltraBoost Dice",
+                    "Easy uses Regular Dice", "Medium adds Boost Dice", "Boost Dice (1–3)",
+                    "Hard pairs Regular Dice", "UltraBoost Dice",
                     "Shared-track movement = Regular Dice × (Multiplier Die − 1)", "determines castle exit",
                     "A piece already on its home track moves by the Regular Dice alone",
                     "A # on a coloured track square marks", "Stars protect pieces from capture on all boards, as do # start squares",
@@ -321,14 +329,14 @@ class HomeScreensTest {
     }
 
     @Test
-    void homeButtonAvoidsTheArtworkAndGuideScrollsAtDifferentSizes() throws Exception {
+    void homeButtonAvoidsTheArtworkAndGuideFitsAtDifferentSizes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HomeScreen home = new HomeScreen();
             HowToPlayScreen guide = new HowToPlayScreen(() -> {});
             JButton help = button(home, "How to Play");
             JButton back = button(guide, "Back to Home");
             JScrollPane scroll = find(guide, JScrollPane.class);
-            JEditorPane text = find(guide, JEditorPane.class);
+            JButton last = button(guide, "Winning");
 
             for (Dimension size : List.of(new Dimension(1000, 690), new Dimension(1160, 775),
                     new Dimension(760, 520))) {
@@ -346,13 +354,13 @@ class HomeScreensTest {
                 layout(guide);
                 Rectangle backBounds = SwingUtilities.convertRectangle(back.getParent(), back.getBounds(), guide);
                 assertPositiveAndWithin(backBounds, size);
-                assertFalse(backBounds.intersects(scroll.getBounds()));
-                assertTrue(scroll.getVerticalScrollBar().isVisible());
-                assertTrue(text.getWidth() <= scroll.getViewport().getExtentSize().width);
-                JScrollBar vertical = scroll.getVerticalScrollBar();
-                vertical.setValue(vertical.getMaximum());
-                assertTrue(scroll.getViewport().getViewPosition().y > 0);
-                assertEquals(text.getHeight(), scroll.getViewport().getViewRect().getMaxY());
+                Rectangle viewport = SwingUtilities.convertRectangle(scroll.getParent(), scroll.getBounds(), guide);
+                assertFalse(backBounds.intersects(viewport));
+                assertFalse(scroll.getHorizontalScrollBar().isVisible());
+                assertEquals(size.width < 900, scroll.getVerticalScrollBar().isVisible());
+                Rectangle lastBounds = SwingUtilities.convertRectangle(last.getParent(), last.getBounds(), guide);
+                assertPositiveAndWithin(lastBounds, size);
+                assertFalse(viewport.intersects(lastBounds));
             }
         });
     }
