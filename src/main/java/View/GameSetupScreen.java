@@ -47,6 +47,7 @@ public final class GameSetupScreen extends JPanel {
 
     private final JLabel errorLabel = new JLabel(" ");
 
+    private static final String CHANGE_AVATAR = "Change avatar  ▾";
     private boolean aiMode;
     private final String[] friendNames = new String[4];
     private int playerCount = 2;
@@ -363,7 +364,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
         row.setPreferredSize(new Dimension(850, 60));
         row.setAlignmentX(LEFT_ALIGNMENT);
 
-        JButton rabbit = new JButton("Change avatar  ▾") {
+        JButton rabbit = new JButton(CHANGE_AVATAR) {
             @Override
             protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
@@ -388,7 +389,14 @@ countRow.setPreferredSize(new Dimension(850, 48));
         rabbit.setFocusPainted(false);
         rabbit.setRolloverEnabled(true);
         rabbit.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        rabbit.addActionListener(event -> rabbitMenu(index).show(rabbit, 0, rabbit.getHeight()));
+        rabbit.addActionListener(event -> {
+            JPopupMenu menu = rabbitMenu(index);
+            int top = SwingUtilities.convertPoint(rabbit, 0, 0, this).y;
+            int spaceBelow = getHeight() - top - rabbit.getHeight();
+            int menuHeight = menu.getPreferredSize().height;
+            int y = spaceBelow >= menuHeight ? rabbit.getHeight() : -Math.min(top, menuHeight);
+            menu.show(rabbit, 0, y);
+        });
 
         nameFields[index] = new LuxuryNameField("Player " + (index + 1));
 
@@ -458,7 +466,7 @@ countRow.setPreferredSize(new Dimension(850, 48));
             else nameFields[i].setText(friendNames[i]);
             nameFields[i].setEditable(!enabled);
             rabbitButtons[i].setEnabled(!enabled);
-            rabbitButtons[i].setText(enabled ? "AI opponent" : "Change avatar  ?");
+            rabbitButtons[i].setText(enabled ? "AI opponent" : CHANGE_AVATAR);
         }
         refreshAiNames();
         refreshRabbits();

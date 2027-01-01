@@ -13,7 +13,6 @@ import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicComboBoxUI;
-import javax.swing.plaf.basic.BasicScrollBarUI;
 import javax.swing.plaf.basic.BasicScrollPaneUI;
 import javax.swing.text.JTextComponent;
 import java.awt.AlphaComposite;
@@ -249,31 +248,7 @@ final class QuestionUi {
         JScrollBar bar = scroll.getVerticalScrollBar();
         bar.setPreferredSize(new Dimension(13, 0));
         bar.setUnitIncrement(14);
-        bar.setBackground(background);
-        bar.setUI(new BasicScrollBarUI() {
-            @Override protected JButton createDecreaseButton(int orientation) { return invisibleArrow(); }
-            @Override protected JButton createIncreaseButton(int orientation) { return invisibleArrow(); }
-            @Override protected Dimension getMinimumThumbSize() { return new Dimension(9, 24); }
-
-            @Override protected void paintTrack(Graphics graphics, JComponent component, Rectangle bounds) {
-                graphics.setColor(background);
-                graphics.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
-            }
-
-            @Override protected void paintThumb(Graphics graphics, JComponent component, Rectangle bounds) {
-                Graphics2D g = graphics(graphics);
-                g.setColor(isThumbRollover() || isDragging ? new Color(157, 124, 179) : new Color(104, 80, 126));
-                g.fillRoundRect(bounds.x + 4, bounds.y + 3, bounds.width - 7, Math.max(0, bounds.height - 6), 7, 7);
-                g.dispose();
-            }
-
-            private JButton invisibleArrow() {
-                JButton button = new JButton();
-                button.setPreferredSize(new Dimension());
-                button.setFocusable(false);
-                return button;
-            }
-        });
+        bar.setUI(new RoyalScrollBarUI());
         return scroll;
     }
 
