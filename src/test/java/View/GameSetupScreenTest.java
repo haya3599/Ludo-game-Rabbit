@@ -30,6 +30,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameSetupScreenTest {
 
     @Test
+    void computerSeatsReuseSwapsAndPreserveFriendNames() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameSetupScreen setup = new GameSetupScreen();
+            var fields = components(setup).filter(JTextField.class::isInstance).map(JTextField.class::cast).toList();
+            fields.get(1).setText("Sam");
+            button(setup, "Play with AI"::equals).doClick(0);
+            fields.get(0).setText(" luna AI ");
+            button(setup.rabbitMenu(0), "PRINCESS"::equals).doClick(0);
+            components(setup).filter(JToggleButton.class::isInstance).map(JToggleButton.class::cast)
+                    .filter(b -> "Blue".equals(b.getToolTipText())).findFirst().orElseThrow().doClick(0);
+            for (int count = 2; count <= 4; count++) {
+                button(setup, Integer.toString(count)::equals).doClick(0);
+                var config = setup.readConfig();
+                assertTrue(config.hasAiOpponents());
+                assertTrue(GameConfigValidator.validate(config).isValid());
+                var players = Game.start(config).getPlayers();
+                assertEquals(count, players.size());
+                assertEquals(Avatar.PRINCESS, players.get(0).getAvatar());
+                assertEquals(PlayerColor.BLUE, players.get(0).getColor());
+                assertFalse(players.get(0).isComputer());
+                assertTrue(players.stream().skip(1).allMatch(p -> p.isComputer()));
+                assertFalse(fields.get(1).isEditable());
+            }
+            button(setup, "Play with Friends"::equals).doClick(0);
+            assertEquals("Sam", fields.get(1).getText());
+            assertTrue(fields.get(1).isEditable());
+            assertFalse(setup.readConfig().hasAiOpponents());
+        });
+    }
+
+    @Test
     void rabbitsSwapIndependentlyAndStayUniqueWhenPlayersJoin() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             GameSetupScreen setup = new GameSetupScreen();

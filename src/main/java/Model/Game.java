@@ -44,6 +44,7 @@ public final class Game implements GameSubject {
     private int consecutiveSixes;
     private Question pendingQuestion;
     private Piece questionedPiece;
+    private Player surpriseChooser;
     private List<Piece> surpriseTargets = List.of();
     private Player bonusRecipient;
     private boolean extraUltraBoostRoll;
@@ -373,6 +374,7 @@ public final class Game implements GameSubject {
                         .flatMap(player -> player.getPieces().stream())
                         .filter(target -> target.getProgress() > 0 && !target.isFinished())
                         .toList();
+                surpriseChooser = surpriseTargets.isEmpty() ? null : recipient;
                 moveMessage = surpriseTargets.isEmpty() ? "Surprise! No opponent piece can retreat."
                         : "Surprise! " + name + ", choose a highlighted opponent piece.";
                 royalSurprise(SURPRISE_POSITIVE, square, surpriseTargets.isEmpty()
@@ -411,6 +413,7 @@ public final class Game implements GameSubject {
             return ActionResult.CHOOSE_OPPONENT_PIECE;
         int value = regularDie.roll();
         surpriseTargets = List.of();
+        surpriseChooser = null;
         int cueIndex = actionEvents.size();
         GridPoint origin = BoardGeometry.cellFor(piece);
         EffectMovement movement = moveByEffect(piece, -((value + 1) / 2), "Surprise roll: " + value + ".");
@@ -559,6 +562,16 @@ public final class Game implements GameSubject {
         Map<Piece, List<GridPoint>> paths = new LinkedHashMap<>();
         legalMoves(lastDiceRoll).forEach((piece, move) -> paths.put(piece, move.path(piece)));
         return Map.copyOf(paths);
+    }
+
+    /** A chained surprise can belong to someone other than the original roller. */
+    public Player getDecisionPlayer() {
+        return surpriseChooser == null ? currentPlayer : surpriseChooser;
+    }
+
+    // A surprise retreat has targets but no known destination until its die is rolled.
+    Map<Piece, MovementRules.Move> pendingMoves() {
+        return movePending ? legalMoves(lastDiceRoll) : Map.of();
     }
 
     private Map<Piece, MovementRules.Move> legalMoves(DiceRoll roll) {

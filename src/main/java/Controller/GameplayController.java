@@ -1,6 +1,7 @@
 package Controller;
 
 import Model.ActionResult;
+import Model.ComputerStrategy;
 import Model.Game;
 import Model.Game.PendingExtraRoll;
 import Model.GameplayEvent;
@@ -37,7 +38,9 @@ public final class GameplayController {
     private final GameplayPresentation presentation;
     private final ToIntBiFunction<Question, Player> chooseAnswer;
     private final GameHistoryCsvStore history;
+    private final ComputerStrategy strategy = new ComputerStrategy();
     private boolean historySubmitted;
+    private boolean computerAction;
     private boolean busy;
     private boolean stopped;
 
@@ -62,7 +65,12 @@ public final class GameplayController {
         this.history = history;
 
         this.observer = new GameScreenObserver(screen);
-        this.presentation = new GameplayPresentation(game, screen, () -> stopped, screen::showRoyalEvent);
+        this.presentation = new GameplayPresentation(game, screen, () -> stopped, cue -> {
+            // AI events already have board feedback. A modal Continue button would stall autoplay.
+            if (!computerAction && (cue.affectedPlayer() == null || !cue.affectedPlayer().isComputer())) {
+                screen.showRoyalEvent(cue);
+            }
+        });
         game.addObserver(observer);
 
         screen.setOnRoll(this::roll);
@@ -93,6 +101,10 @@ public final class GameplayController {
     }
 
     void roll() {
+        if (!game.getCurrentPlayer().isComputer()) performRoll();
+    }
+
+    private void performRoll() {
         if (busy || stopped || game.isOver())
             return;
         int previousTurn = game.getTurnNumber();
@@ -122,10 +134,15 @@ public final class GameplayController {
     }
 
     void selectPiece(Piece piece) {
+        if (!game.getDecisionPlayer().isComputer()) performMove(piece);
+    }
+
+    private void performMove(Piece piece) {
         if (busy || stopped || game.isOver() || game.getPendingExtraRoll() == PendingExtraRoll.SURPRISE)
             return;
         int previousTurn = game.getTurnNumber();
         screen.beginMovement();
+        computerAction = game.getDecisionPlayer().isComputer();
         ActionResult result = game.move(piece);
         if (result != ActionResult.OK) {
             screen.endMovement();
@@ -198,10 +215,21 @@ public final class GameplayController {
         Player respondent = game.getQuestionPlayer();
         String message = game.getMoveMessage();
         screen.setMessage(message.isEmpty() ? respondent.getName() + ", choose an answer." : message);
-        int answer = chooseAnswer.applyAsInt(question, respondent);
+        if (respondent.isComputer()) {
+            screen.setMessage(respondent.getName() + " is answering a question.");
+            screen.waitForPresentation(screen.scaled(650), () -> {
+                if (!stopped) submitAnswer(strategy.answer(question), previousTurn);
+            });
+            return;
+        }
+        submitAnswer(chooseAnswer.applyAsInt(question, respondent), previousTurn);
+    }
+
+    private void submitAnswer(int answer, int previousTurn) {
         if (stopped || answer < 0)
             return;
         screen.beginMovement();
+        computerAction = game.getQuestionPlayer().isComputer();
         game.answerQuestion(answer);
         presentAction(game.getActionEvents(), previousTurn);
     }
@@ -248,7 +276,21 @@ public final class GameplayController {
         }
         screen.setMessage(message);
         busy = false;
-        screen.setRollEnabled(!game.isOver() && !game.isMovePending());
+        Player player = game.getDecisionPlayer();
+        if (!player.isComputer()) {
+            screen.setRollEnabled(!game.isOver() && !game.isMovePending());
+            return;
+        }
+
+        // Use the board timeline so leave confirmation pauses decisions and disposal cancels them.
+        lockInput();
+        screen.setMessage(player.getName() + (game.isMovePending() ? " is choosing a piece." : " is rolling."));
+        screen.waitForPresentation(screen.scaled(480), () -> {
+            if (stopped || game.isOver()) return;
+            busy = false;
+            if (game.isMovePending()) performMove(strategy.choosePiece(game));
+            else performRoll();
+        });
     }
 
     private String bonusRollInstruction() {

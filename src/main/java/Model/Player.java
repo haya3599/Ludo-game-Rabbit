@@ -13,6 +13,7 @@ public final class Player {
     private final String name;
     private final PlayerColor color;
     private final Avatar avatar;
+    private final boolean computer;
     private final BoardGeometry boardGeometry;
     private final List<Piece> pieces = new ArrayList<>();
 
@@ -25,6 +26,11 @@ public final class Player {
     }
 
     Player(String name, PlayerColor color, BoardGeometry boardGeometry, Avatar avatar) {
+        this(name, color, boardGeometry, avatar, false);
+    }
+
+    Player(String name, PlayerColor color, BoardGeometry boardGeometry, Avatar avatar, boolean computer) {
+        this.computer = computer;
         this.avatar = avatar;
         this.name = name;
         this.color = color;
@@ -32,6 +38,10 @@ public final class Player {
         for (int index = 0; index < PIECE_COUNT; index++) {
             pieces.add(new Piece(this, index));
         }
+    }
+
+    public boolean isComputer() {
+        return computer;
     }
 
     public Avatar getAvatar() {
