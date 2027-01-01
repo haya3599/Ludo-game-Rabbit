@@ -2,7 +2,6 @@ package Controller;
 
 import Model.Game;
 import Model.Piece;
-import Model.TutorialPreferences;
 import Model.TutorialSession;
 import Model.TutorialSession.Phase;
 import View.AudioManager;
@@ -34,15 +33,8 @@ final class TutorialController {
         this.navigate = navigate;
     }
 
-    void welcome(TutorialPreferences preferences) {
-        if (!preferences.firstLaunch()) return;
-        showMilestone(TutorialMilestone.welcome(settings, () -> {
-            preferences.remember(TutorialPreferences.Decision.START);
-            start();
-        }, () -> {
-            preferences.remember(TutorialPreferences.Decision.SKIP);
-            leave(ScreenId.SETUP);
-        }));
+    void welcome() {
+        showMilestone(TutorialMilestone.welcome(settings, this::start, () -> leave(ScreenId.SETUP)));
     }
 
     private void showMilestone(TutorialMilestone screen) {

@@ -9,7 +9,7 @@ import java.util.Random;
 
 import static View.TutorialScreen.*;
 
-/** The first-run invitation and the final celebration share a royal dialog frame. */
+/** The launch invitation and the final celebration share a royal dialog frame. */
 public final class TutorialMilestone extends JPanel {
     private final EffectsTimeline timeline = new EffectsTimeline();
     private final boolean reduced;

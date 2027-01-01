@@ -2,7 +2,6 @@ package Controller;
 
 import Model.GameConfig;
 import Model.LudoDatabase;
-import Model.TutorialPreferences;
 import View.AdminForms;
 import View.AudioManager;
 import View.EffectSettings;
@@ -54,13 +53,13 @@ public final class AppController {
     public static void launch(boolean setupEnabled) {
         AppController app = new AppController(setupEnabled);
         ScreenRegistry.registerAll(app);
-        app.showInitialScreen();
+        if (setupEnabled) app.showInitialScreen();
+        else app.tutorial.welcome();
         app.frame.setVisible(true);
         if (setupEnabled) {
             app.show(ScreenId.ADMIN);
         } else {
             AdminForms.attempt(app.frame, LudoDatabase::local);
-            app.tutorial.welcome(TutorialPreferences.local());
         }
     }
 
